@@ -166,4 +166,5 @@ python -B desktop/web/build_web.py
 
 ## Project credits
 
-**Yuxuan YANG** and **Zhan CHEN**
+- **Yuxuan YANG** — Lead author
+- **Zhan CHEN** — Early development support
