@@ -6,6 +6,22 @@
 // segmenter from flickering on/off when activity hovers around one value, like a thermostat.
 // Both training samples and live use go through this same cutter, so the classifier always sees
 // segments shaped the same way.
+import { FEATURE_NAMES } from './features.js';
+
+const EARLY_REST_MS = 110;
+const DIRECTIONS = new Set(['左看', '右看', '上看', '下看']);
+const blinkLeft = FEATURE_NAMES.indexOf('eyeBlinkLeft');
+const blinkRight = FEATURE_NAMES.indexOf('eyeBlinkRight');
+
+// Control only. A blink can be the first half of a double blink, even if the
+// nearest template says "look down". Use the panel's eye-open threshold.
+export function predictEarlyDirection(segment, classifier) {
+  if (segment.rawFrames.some(f => !f || !(Math.max(f[blinkLeft], f[blinkRight]) < 0.58))) return null;
+  if (classifier.labels().length < 2) return null;
+  const p = classifier.predict(segment.frames, segment.durationMs);
+  // Never accelerate a closest-guess fallback or a near tie.
+  return DIRECTIONS.has(p.label) && p.margin >= 0.1 * Math.max(1, p.distance) ? p : null;
+}
 
 export const DEFAULT_SEGMENTER_SETTINGS = {
   onThreshold: 2.5,   // activity (in resting spreads) needed to start an action
@@ -42,7 +58,7 @@ export class Segmenter {
    * Feed one normalised frame. Returns a finished segment or null.
    * Segment: { frames: Float32Array[], t0, t1, durationMs, peakActivity }
    */
-  push({ raw, normalized: z, timestampMs: t }) {
+  push({ raw, normalized: z, timestampMs: t }, predictEarly = null) {
     if (!Number.isFinite(t) || (this.lastTimestampMs !== null && t <= this.lastTimestampMs)) {
       this.reset();
       return null;
@@ -66,16 +82,26 @@ export class Segmenter {
     const seg = this.active;
     seg.frames.push(frame);
     seg.peak = Math.max(seg.peak, a);
-    if (a >= s.offThreshold) this.lastActiveT = t;
+    if (a >= s.offThreshold) {
+      this.lastActiveT = t;
+      seg.earlyChecked = false;
+    }
 
     const tooLong = t - seg.frames[0].t >= s.maxDurationMs;
     const settled = t - this.lastActiveT >= s.minOffMs;
-    if (!(settled || tooLong)) return null;
+    const early = !settled && !tooLong;
+    if (early) {
+      // Try just once per quiet interval, after at least three idle frames.
+      // Keep explicit rest settings and the full blink window intact.
+      if (!predictEarly || seg.earlyChecked || s.minOffMs !== DEFAULT_SEGMENTER_SETTINGS.minOffMs
+        || t - this.lastActiveT < EARLY_REST_MS || seg.frames.length < 3
+        || seg.frames.at(-3).t <= this.lastActiveT) return null;
+      seg.earlyChecked = true;
+    } else this.active = null;
 
-    this.active = null;
     // Trim the trailing rest frames, keeping one so the "eye reopened" moment is in the segment.
     let end = seg.frames.length;
-    if (settled) while (end > 1 && seg.frames[end - 2].a < s.offThreshold) end--;
+    if (settled || early) while (end > 1 && seg.frames[end - 2].a < s.offThreshold) end--;
     const frames = seg.frames.slice(0, end);
     const t0 = frames[0].t, t1 = frames[frames.length - 1].t;
     // Duration = time the activity was actually high (onset to last active frame), not including pre-roll.
@@ -88,11 +114,18 @@ export class Segmenter {
       ? deltas[middle] : (deltas[middle - 1] + deltas[middle]) / 2;
     const durationMs = Math.max(this.lastActiveT - onset, 0) + frameIntervalMs;
     if (durationMs < s.minDurationMs) return null;
-    return {
+    const segment = {
       frames: frames.map(f => f.z), // compatibility: classifier consumes normalised frames
       rawFrames: frames.map(f => f.raw),
       timestampsMs: timestamps,
       t0, t1, durationMs, peakActivity: seg.peak, forced: tooLong,
     };
+    if (early) {
+      const prediction = predictEarly(segment, t);
+      if (!prediction) return null; // more motion can still join this segment
+      segment.prediction = prediction;
+      this.active = null;
+    }
+    return segment;
   }
 }

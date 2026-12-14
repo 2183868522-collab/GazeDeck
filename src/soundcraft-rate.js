@@ -1,10 +1,12 @@
 import { GazeSliderController, gazeSignal } from './gaze-slider.js';
+import { mountAdjustmentPopup, bindAdjustmentReadout } from './gazemix-adjustment-popup.js';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const sameLoop = (a, b) => a && b && a.start === b.start && a.end === b.end;
 const validLoop = value => value && Number.isSafeInteger(value.start) && Number.isSafeInteger(value.end) && value.start >= 0 && value.end > value.start;
 const rateText = value => `${value.toFixed(3)}×（${value >= 1 ? '+' : ''}${((value - 1) * 100).toFixed(1)}%）`;
+const headings = {adjust:'速度调节', restore:'恢复原速', match:'匹配 BPM'};
 const targetsEqual = (a, b) => a.length === b.length && a.every(x => b.some(y => y.track === x.track && Math.abs(x.rate - y.rate) < 1e-9));
 const stateKey = (snapshot, ids) => JSON.stringify(ids.map(id => {
   const state = snapshot?.tracks?.find(item => item.track === id);
@@ -30,18 +32,22 @@ function targetStates(snapshot, ids, requireApplied = false) {
 export function mountSoundCraftRate(root, {client, rates, environment, eyesEnabled, onEnableEyes, onResult, onState, onError, now = () => performance.now()}) {
   let session = null, generation = 0;
   const q = id => root.querySelector(`#${id}`);
-  root.innerHTML = `<div class="sc-volume-card">
-    <span class="eyebrow">SoundCraft · 速度控制 · 真实音轨变速</span>
-    <h2 id="scRateTitle"></h2><p id="scRateOriginal" class="muted"></p>
-    <div class="sc-live-values"><div>目标倍率<strong id="scRateTarget" style="font-size:24px;white-space:pre-line"></strong></div><div>音频回调实际回读<strong id="scRateActual" style="font-size:24px;white-space:pre-line"></strong></div></div>
-    <p id="scRateLoop" class="muted"></p><p id="scRatePositions" class="muted"></p>
-    <input id="scRateRange" type="range" step="any" aria-label="SoundCraft 真实音轨播放倍率" style="width:100%">
-    <p id="scRateStatus" role="status" aria-live="polite"></p>
-    <button id="scRateEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
-    <p>左右视线实时改变倍率，回中央停止调节。上看恢复打开时的倍率并保持弹窗；下看保留并关闭。长眨观察／恢复，双眨、Esc 或超时恢复打开时倍率后关闭。</p>
-    <div class="row sc-live-actions"><button id="scRateLess">−1%</button><button id="scRateMore">+1%</button><button id="scRateRestore">上看 · 恢复打开时倍率</button><button id="scRateKeep" class="primary">下看 · 保留并关闭</button><button id="scRateObserve">进入观察模式</button><button id="scRateDiscard">放弃本次调节</button></div>
-    <p class="muted">这是 varispeed：音调随速度变化。A/B 联动保持两轨打开时的倍率比例。音源在固定秒数范围内独立循环，不移动工程播放头，不改变工程 BPM、片段长度或淡入淡出。离开页面只停止调节，保留已生效倍率。</p>
-  </div>`;
+  const view = mountAdjustmentPopup(root, {
+    kind:'rate',
+    heading:'<span class="eyebrow">SoundCraft · 速度控制 · 真实音轨变速</span><h2 id="scRateTitle"></h2>',
+    range:'<input id="scRateRange" type="range" step="any" aria-label="SoundCraft 真实音轨播放倍率">',
+    source:'<span id="scRateFollowValue" hidden></span>',
+    status:`<p id="scRateStatus" role="status" aria-live="polite"></p>
+      <p id="scRateLoop" class="muted"></p><p id="scRatePositions" class="muted"></p>
+      <button type="button" id="scRateEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
+      <p id="scRateNotes" class="muted"></p>
+      <span id="scRateOriginal" hidden></span><span id="scRateTarget" hidden></span><span id="scRateActual" hidden></span>`,
+    actions:`<button type="button" id="scRateLess">−1%</button><button type="button" id="scRateMore">+1%</button>
+      <button type="button" id="scRateRestore">上看 · 恢复打开时倍率</button><button type="button" id="scRateKeep" class="primary">下看 · 保留并关闭</button>
+      <button type="button" id="scRateObserve">进入观察模式</button><button type="button" id="scRateDiscard">放弃本次调节</button>`,
+  });
+  root.setAttribute('aria-describedby', 'scRateNotes');
+  const readout = bindAdjustmentReadout(q('scRateRange'), q('scRateFollowValue'));
 
   function report(gesture, message, executed, source = '手动操作', feedback = true) {
     onResult?.(gesture, {executed,feedback,message,from:'SoundCraft 音轨变速',to:'SoundCraft 音轨变速'}, source);
@@ -57,33 +63,92 @@ export function mountSoundCraftRate(root, {client, rates, environment, eyesEnabl
     if (!eyesEnabled()) return '尚未开启本区眼动真实控制，请点击下方按钮开启';
     if (!e.camera) return '摄像头未运行，请检查摄像头';
     if (!e.baseline) return '静息校准未就绪，请先完成或选择已有校准环境';
-    if (e.sliderSettings?.enabled === false) return '视线滑块已在⑤设置中关闭';
+    if (e.sliderSettings?.enabled === false) return '视线滑块已在②设置中关闭';
     if (!e.calibration) return '当前环境左右标尺未就绪，请完成第4步滑块校准';
     if (e.calibration !== s.calibration || !s.controller) return '滑块校准环境已变化，请关闭后重新打开';
     return '';
   }
   const label = (s, target) => `${s.names.get(target.track)} ${rateText(target.rate)}`;
+  function displayRows(s) {
+    const rows = s.displayDecks.map(({deck, track, name, sourceBpm}) => {
+      const reading = (label, value, tone, precision = 3) => ({
+        label, value, unit:'×', tone, precision,
+        detail:`${tone === 'draft' ? '预计 BPM' : '计算 BPM'} ${sourceBpm !== null ? (sourceBpm * value).toFixed(1) : '—'}`,
+      });
+      const opening = s.originalTargets.find(item => item.track === track).rate;
+      const target = s.targets.find(item => item.track === track).rate;
+      const values = [
+        reading('打开时倍率', opening, 'initial'),
+        reading(s.confirmation ? '待确认倍率' : '目标倍率', target, 'draft', s.mode === 'match' ? 4 : 3),
+      ];
+      if (!s.confirmation) {
+        const actual = s.confirmedTargets.find(item => item.track === track).rate;
+        const configured = s.resultSnapshot.tracks.find(item => item.track === track)?.loop;
+        values.push(reading(s.error ? '上次回读' : configured ? '实际回读' : '原生倍率', actual, 'actual'));
+      }
+      return {deck, name, detail:`原始 BPM ${sourceBpm !== null ? sourceBpm.toFixed(1) : '—'}`, values};
+    });
+    if (s.reference) {
+      const {deck, name, sourceBpm, rate} = s.reference;
+      rows.push({deck, name, reference:true, detail:'匹配参考 · 维持当前速度', values:[
+        {label:'原始 BPM', value:sourceBpm, unit:'BPM', precision:1, tone:'initial'},
+        {label:'实际倍率', value:rate, unit:'×', precision:3, tone:'initial'},
+        {label:'计算 BPM', value:sourceBpm !== null && finite(rate) ? sourceBpm * rate : null, unit:'BPM', precision:1, tone:'initial'},
+      ]});
+    }
+    return rows;
+  }
+  function rateTicks(min, max) {
+    if (min === max) return [{position:.5, label:min.toFixed(3) + '×'}];
+    return [min, ...[1, 1.5].filter(rate => rate > min && rate < max), max]
+      .map(rate => ({position:(rate - min) / (max - min), label:rate.toFixed(3) + '×'}));
+  }
   function render() {
     const s = session; root.classList.toggle('hidden', !s); if (!s) return;
-    q('scRateTitle').textContent = s.confirmation ? s.title : s.trackIds.length === 2 ? 'Deck A/B · 同比例实时变速' : `${s.names.get(s.trackIds[0])} · 实时变速`;
+    root.dataset.rateMode = s.mode;
+    q('scRateTitle').textContent = headings[s.mode];
+    const hasCandidate = s.confirmation && !targetsEqual(s.targets, s.originalTargets);
+    q('scRateTitle').title = hasCandidate ? s.title : '';
     q('scRateOriginal').textContent = `打开时：${s.originalTargets.map(target => label(s,target)).join(' ｜ ')}`;
     q('scRateTarget').textContent = s.targets.map(target => label(s,target)).join('\n');
     q('scRateActual').textContent = s.confirmedTargets.map(target => label(s,target)).join('\n') + (s.error ? '（上次确认）' : s.unconfigured ? '（原生 1×，尚未配置独立音源循环）' : '');
+    q('scRateFollowValue').textContent = s.value.toFixed(3) + '×';
     const sampleRate = s.resultSnapshot.sampleRate;
     q('scRateLoop').textContent = `固定音源循环：${(s.loop.start / sampleRate).toFixed(2)}–${(s.loop.end / sampleRate).toFixed(2)} 秒${s.confirmation ? '；候选倍率需下看确认，尚未发送' : s.trackIds.length === 2 ? `；滑块是相对打开时的 ${s.value.toFixed(3)}× 比例` : ''}`;
     q('scRatePositions').textContent = s.resultSnapshot.applied?.filter(actual => s.trackIds.includes(actual.track) && actual.epoch === s.epoch)
       .map(actual => `${s.names.get(actual.track)} 音源位置 ${(actual.source_position / sampleRate).toFixed(2)} 秒`).join(' ｜ ') || '独立音源播放位置将在首次配置后回读';
+    q('scRatePositions').classList.toggle('hidden', s.confirmation);
+    q('scRateNotes').textContent = s.confirmation
+      ? '候选倍率下看确认后生效。音高随速度变化。'
+      : '音高随速度变化。双眨、Esc 或超时恢复打开时倍率；离开页面保留已生效倍率。';
     const range = q('scRateRange'); range.min = s.min; range.max = s.max; range.value = s.value;
     range.disabled = s.confirmation || s.finishing || s.observing || !!s.error;
     q('scRateStatus').textContent = s.status;
     q('scRateEnableEyes').classList.toggle('hidden', eyesEnabled() || !onEnableEyes);
     q('scRateEnableEyes').disabled = s.finishing || !!s.error || !client.connected;
-    for (const id of ['scRateLess','scRateMore']) q(id).disabled = s.confirmation || s.finishing || s.observing || !!s.error;
+    for (const id of ['scRateLess','scRateMore']) {
+      q(id).classList.toggle('hidden', s.confirmation);
+      q(id).disabled = s.confirmation || s.finishing || s.observing || !!s.error;
+    }
     q('scRateRestore').disabled = s.finishing || s.observing || !!s.error;
+    q('scRateRestore').textContent = s.confirmation ? '上看 · 候选回到打开值' : '上看 · 恢复打开时倍率';
     q('scRateKeep').disabled = s.finishing;
+    q('scRateKeep').textContent = s.confirmation ? '下看 · 确认并关闭' : '下看 · 保留并关闭';
     q('scRateDiscard').disabled = s.finishing;
+    q('scRateDiscard').textContent = s.confirmation ? '双眨／Esc · 取消' : '放弃本次调节';
     q('scRateObserve').disabled = s.finishing || !!s.error;
-    q('scRateObserve').textContent = s.observing ? '恢复调节' : '进入观察模式';
+    q('scRateObserve').textContent = s.observing ? '恢复调节' : s.confirmation ? '长眨 · 观察／恢复' : '进入观察模式';
+    view.update({
+      scope:s.scope,
+      trackNames:s.displayDecks.map(item => item.name),
+      targetLabel:s.mode === 'match' && hasCandidate && s.targetBpm !== null
+        ? `目标 ${s.targetBpm.toFixed(1)} BPM` : undefined,
+      rows:displayRows(s),
+      ticks:s.confirmation ? [] : rateTicks(s.min, s.max),
+      state:s.error ? 'error' : s.observing ? 'observing' : s.confirmation ? 'draft' : 'live',
+      railTitle:s.trackIds.length === 2 ? 'AB 共同倍率' : '播放倍率',
+      railHint:'左看降低 · 右看提高 · 回中央停止',
+    });
   }
   function failed(s, error) {
     if (session !== s) return;
@@ -227,7 +292,7 @@ export function mountSoundCraftRate(root, {client, rates, environment, eyesEnabl
   render();
   return {
     isOpen:()=>!!session,
-    open(trackIds,{reset=false,confirmTargets,title}={}) {
+    open(trackIds,{reset=false,confirmTargets,title,display={}}={}) {
       if (session) return false;
       if (!client.connected || !rates.snapshot || rates.snapshot.projectKey !== client.snapshot?.projectKey || !rates.snapshot.epoch) throw new Error('请先读取扩展版 SoundCraft 的变速状态');
       if (!Array.isArray(trackIds) || trackIds.length < 1 || trackIds.length > 2 || new Set(trackIds).size !== trackIds.length) throw new Error('请选择单轨或 A/B 两条不同音轨');
@@ -242,11 +307,32 @@ export function mountSoundCraftRate(root, {client, rates, environment, eyesEnabl
       const loop = loops[0] || snapshot.sourceLoop;
       if (!validLoop(loop) || !finite(snapshot.sampleRate) || snapshot.sampleRate <= 0) throw new Error('固定音源循环范围或采样率未就绪');
       const names = new Map(trackIds.map(id=>[id,client.snapshot.tracks.find(track=>track.id===id)?.name || `音轨 ${id}`]));
+      const mode = reset ? 'restore' : confirmation ? 'match' : 'adjust';
+      const displayEntries = Array.isArray(display?.decks) ? display.decks.filter(Boolean) : [];
+      const scope = trackIds.length === 2 ? 'AB' : ['A','B'].includes(display?.scope) ? display.scope : null;
+      const contextFor = (id, ordinal, metadata) => {
+        const track = client.snapshot.tracks.find(item => item.id === id);
+        const source = track && client.snapshot.sources?.find(item => item.sourceId === track.activeSourceId);
+        const deck = ['A','B'].includes(metadata?.deck) ? metadata.deck : scope === 'AB' ? ['A','B'][ordinal] : scope;
+        return {
+          deck, track:id, name:source?.name || metadata?.name || track?.name || `音轨 ${id}`,
+          sourceBpm:finite(metadata?.sourceBpm) && metadata.sourceBpm > 0 ? metadata.sourceBpm : null,
+        };
+      };
+      const displayDecks = trackIds.map((id, ordinal) => contextFor(id, ordinal, displayEntries.find(item => item.track === id)));
+      const other = mode === 'match' && scope && scope !== 'AB'
+        ? displayEntries.find(item => item.deck === (scope === 'A' ? 'B' : 'A') && !trackIds.includes(item.track))
+        : null;
+      const reference = other ? { ...contextFor(other.track, 0, other), rate:finite(other.rate) ? other.rate : null } : null;
+      const titleText = typeof title === 'string' && title ? title : mode === 'match' && finite(display?.targetBpm) && display.targetBpm > 0
+        ? `匹配至 ${display.targetBpm.toFixed(1)} BPM · 确认`
+        : reset ? '恢复原速 · 确认' : '匹配播放倍率 · 确认';
       const e = environment(), settings = e.sliderSettings || {};
       const min = trackIds.length === 1 ? .5 : Math.max(...originalTargets.map(target=>.5/target.rate));
       const max = trackIds.length === 1 ? 2 : Math.min(...originalTargets.map(target=>2/target.rate));
       const initial = trackIds.length === 1 ? originalTargets[0].rate : 1;
-      const s = {trackIds:[...trackIds],projectKey:snapshot.projectKey,epoch:snapshot.epoch,loop:{...loop},names,min,max,value:initial,reset:!!reset,confirmation,title:typeof title==='string' && title ? title : reset ? '恢复原速 · 确认' : '匹配播放倍率 · 确认',
+      const s = {trackIds:[...trackIds],projectKey:snapshot.projectKey,epoch:snapshot.epoch,loop:{...loop},names,min,max,value:initial,reset:!!reset,confirmation,title:titleText,
+        mode,scope,displayDecks,reference,targetBpm:finite(display?.targetBpm) ? display.targetBpm : null,
         originalTargets,confirmedTargets:originalTargets.map(target=>({...target})),targets:reset ? originalTargets.map(target=>({...target,rate:1})) : confirmTargets ? confirmTargets.map(target=>({...target})) : originalTargets.map(target=>({...target})),
         openingSnapshot:snapshot,resultSnapshot:snapshot,lastOwnedSnapshot:snapshot,calibration:e.calibration,
         unconfigured:trackIds.some(id=>snapshot.tracks.find(state=>state.track===id).loop===null),lastFace:-Infinity,lastFeatureTime:null,
@@ -255,6 +341,10 @@ export function mountSoundCraftRate(root, {client, rates, environment, eyesEnabl
       s.controller = e.calibration ? new GazeSliderController(e.calibration,{...settings,minRatePerSec:(settings.minRatePerSec??5)*scale,maxRatePerSec:(settings.maxRatePerSec??35)*scale},{min,max,initialValue:initial}) : null;
       if (!confirmation) s.stream = attachStream(s,snapshot);
       s.status = confirmation ? '候选倍率尚未发送；下看确认，上看恢复打开时目标，双眨取消' : eyeIssue(s) || '眼动条件已就绪，等待有效人脸视线；也可用鼠标调节';
+      for (const node of root.querySelectorAll('.adjustment-range, [data-adjustment-scale], [data-adjustment-rail-heading]')) {
+        node.classList.toggle('hidden', confirmation);
+      }
+      readout.setEnabled(!confirmation);
       generation++; session=s; render(); onState?.(true,s); (confirmation ? q('scRateKeep') : q('scRateRange')).focus?.(); return true;
     },
     detach() {

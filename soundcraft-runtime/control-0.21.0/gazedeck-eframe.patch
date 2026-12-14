@@ -1,0 +1,114 @@
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -61,15 +61,15 @@
+ ecolor = { version = "0.37.0", path = "crates/ecolor", default-features = false }
+ epaint = { version = "0.37.0", path = "crates/epaint", default-features = false }
+ epaint_default_fonts = { version = "0.37.0", path = "crates/epaint_default_fonts" }
+-egui = { version = "0.37.0", path = "crates/egui", default-features = false }
+-egui-winit = { version = "0.37.0", path = "crates/egui-winit", default-features = false }
++egui = { version = "0.37.0", default-features = false }
++egui-winit = { version = "0.37.0", default-features = false }
+ egui_extras = { version = "0.37.0", path = "crates/egui_extras", default-features = false }
+-egui-wgpu = { version = "0.37.0", path = "crates/egui-wgpu", default-features = false }
++egui-wgpu = { version = "0.37.0", default-features = false }
+ egui_demo_lib = { version = "0.37.0", path = "crates/egui_demo_lib", default-features = false }
+-egui_glow = { version = "0.37.0", path = "crates/egui_glow", default-features = false }
+-egui_inspection = { version = "0.37.0", path = "crates/egui_inspection", default-features = false }
++egui_glow = { version = "0.37.0", default-features = false }
++egui_inspection = { version = "0.37.0", default-features = false }
+ egui_kittest = { version = "0.37.0", path = "crates/egui_kittest", default-features = false }
+-egui_system_font_provider = { version = "0.37.0", path = "crates/egui_system_font_provider", default-features = false }
++egui_system_font_provider = { version = "0.37.0", default-features = false }
+ eframe = { version = "0.37.0", path = "crates/eframe", default-features = false }
+ 
+ accesskit = "0.25.0"
+diff --git a/crates/eframe/src/epi.rs b/crates/eframe/src/epi.rs
+--- a/crates/eframe/src/epi.rs
++++ b/crates/eframe/src/epi.rs
+@@ -150,6 +150,11 @@
+ 
+ /// Implement this trait to write apps that can be compiled for both web/wasm and desktop/native using [`eframe`](https://github.com/emilk/egui/tree/main/crates/eframe).
+ pub trait App {
++    /// Service a queued RPC on the event thread without consuming GUI input.
++    fn control_ready(&mut self, ctx: &egui::Context) {
++        ctx.request_repaint();
++    }
++
+     /// Called once before each call to [`Self::ui`],
+     /// and additionally also called when the UI is hidden, but [`egui::Context::request_repaint`] was called.
+     ///
+diff --git a/crates/eframe/src/native/run.rs b/crates/eframe/src/native/run.rs
+--- a/crates/eframe/src/native/run.rs
++++ b/crates/eframe/src/native/run.rs
+@@ -347,6 +347,7 @@
+ 
+     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+         profiling::function_scope!(match &event {
++            UserEvent::ControlReady => "UserEvent::ControlReady",
+             UserEvent::RequestRepaint { .. } => "UserEvent::RequestRepaint",
+             #[cfg(feature = "accesskit")]
+             UserEvent::AccessKitActionRequest(_) => "UserEvent::AccessKitActionRequest",
+@@ -354,6 +355,15 @@
+ 
+         event_loop_context::with_event_loop_context(event_loop, move || {
+             let event_result = match event {
++                UserEvent::ControlReady => {
++                    // Neither vsync nor the 10 Hz minimized-window repaint timer
++                    // should gate a command. Leave the idle repaint policy alone.
++                    if let Some(id) = self.winit_app.window_id_from_viewport_id(egui::ViewportId::ROOT) {
++                        self.winit_app.run_ui_and_paint(event_loop, id, PassMode::Control)
++                    } else {
++                        Ok(EventResult::Wait)
++                    }
++                }
+                 UserEvent::RequestRepaint {
+                     when,
+                     cumulative_pass_nr,
+diff --git a/crates/eframe/src/native/wgpu_integration.rs b/crates/eframe/src/native/wgpu_integration.rs
+--- a/crates/eframe/src/native/wgpu_integration.rs
++++ b/crates/eframe/src/native/wgpu_integration.rs
+@@ -303,6 +303,10 @@
+         );
+ 
+         {
++            let proxy = Arc::clone(&self.repaint_proxy);
++            let wake: Arc<dyn Fn() -> bool + Send + Sync> =
++                Arc::new(move || proxy.lock().send_event(UserEvent::ControlReady).is_ok());
++            egui_ctx.data_mut(|data| data.insert_temp(egui::Id::unique("soundcraft.control_wake"), wake));
+             let event_loop_proxy = Arc::clone(&self.repaint_proxy);
+ 
+             egui_ctx.set_request_repaint_callback(move |info| {
+@@ -645,6 +649,11 @@
+             return Ok(EventResult::Wait);
+         };
+ 
++        if mode == PassMode::Control {
++            self.app.control_ready(&self.integration.egui_ctx);
++            return Ok(EventResult::Wait);
++        }
++
+         profiling::finish_frame!();
+ 
+         let Self {
+diff --git a/crates/eframe/src/native/winit_integration.rs b/crates/eframe/src/native/winit_integration.rs
+--- a/crates/eframe/src/native/winit_integration.rs
++++ b/crates/eframe/src/native/winit_integration.rs
+@@ -32,6 +32,8 @@
+ /// What [`WinitApp::run_ui_and_paint`] runs.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum PassMode {
++    /// Handle queued control work without touching GUI input or presentation.
++    Control,
+     /// Run [`crate::App::logic`], plus the ui and painting if the viewport is visible.
+     Full,
+ 
+@@ -75,6 +77,8 @@
+ /// The custom even `eframe` uses with the [`winit`] event loop.
+ #[derive(Debug)]
+ pub enum UserEvent {
++    /// A bounded SoundCraft control queue has work on the main thread.
++    ControlReady,
+     /// A repaint is requested.
+     RequestRepaint {
+         /// What to repaint.

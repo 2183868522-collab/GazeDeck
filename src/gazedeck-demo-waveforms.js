@@ -1,3 +1,5 @@
+import { instrumentEnvelope } from './gazemix-waveforms.js';
+
 const BIN_COUNT = 256;
 const ANALYSIS_RATE = 16000;
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
@@ -71,10 +73,6 @@ function decodedPeaks(buffer) {
 
 async function analyzeFile(file, signal) {
   signal?.throwIfAborted();
-  const duration = await readDuration(file, signal);
-  signal?.throwIfAborted();
-  if (!positive(duration) || duration > MAX_DURATION_SECONDS) throw new Error('音频时长超出波形分析范围');
-
   // The offline decoder has no playback destination connected to the speakers.
   const context = typeof OfflineAudioContext === 'function'
     ? new OfflineAudioContext(1, 1, ANALYSIS_RATE)
@@ -92,10 +90,14 @@ async function analyzeFile(file, signal) {
   }
 }
 
-export async function readLocalWaveform(file, { signal } = {}) {
-  if (!positive(file?.size) || file.size > MAX_FILE_BYTES || typeof file.arrayBuffer !== 'function') {
-    throw new Error('文件大小超出波形分析范围');
-  }
+export async function readLocalWaveform(file, { signal, onDuration } = {}) {
+  signal?.throwIfAborted();
+  if (!positive(file?.size)) throw new Error('无法读取空音频文件');
+  const duration = await readDuration(file, signal);
+  signal?.throwIfAborted();
+  if (!positive(duration)) throw new Error('无法读取音频时长');
+  onDuration?.(duration);
+  if (file.size > MAX_FILE_BYTES || duration > MAX_DURATION_SECONDS || typeof file.arrayBuffer !== 'function') return null;
   // Keep a library import from decoding several full audio buffers at once.
   const work = decodeQueue.then(() => analyzeFile(file, signal));
   decodeQueue = work.catch(() => {});
@@ -129,10 +131,12 @@ function playheadX(position, duration) {
   return (seconds / duration * 1000).toFixed(2);
 }
 
-export function demoWaveformMarkup(track, deck, lane) {
+export const demoWaveformDuration = track => track?.demo ? track.duration : track?.waveform?.durationSeconds;
+
+export function demoWaveformMarkup(track, deck, lane, { instrument = false, sharedAxis = false } = {}) {
   const safeDeck = deck === 'B' ? 'B' : 'A';
   const color = safeDeck === 'A' ? '#36e3c3' : '#d995fa';
-  const duration = track?.demo ? track.duration : track?.waveform?.durationSeconds;
+  const duration = demoWaveformDuration(track);
   const peaks = track?.demo ? demoPeaks(track, safeDeck) : track?.waveform?.peaks;
   const base = `class="sc-waveform" data-demo-waveform="${safeDeck}"`;
   if (!positive(duration) || !Array.isArray(peaks) || peaks.length < 2 || peaks.length > BIN_COUNT
@@ -142,6 +146,26 @@ export function demoWaveformMarkup(track, deck, lane) {
   }
   const label = track.demo ? '演示波形' : '本地素材包络';
   const title = track.name || '未命名曲目';
+  if (instrument) {
+    const grid = Array.from({ length: 33 }, (_, index) => {
+      const x = index * 1000 / 32;
+      const major = index % 8 === 0;
+      const tick = !sharedAxis && major
+        ? `<text x="${x}" y="78" text-anchor="${index === 0 ? 'start' : index === 32 ? 'end' : 'middle'}" font-size="14">${formatTime(duration * index / 32)}</text>`
+        : '';
+      return `<line x1="${x}" x2="${x}" y1="1" y2="65" stroke="currentColor" stroke-opacity="${major ? '.28' : '.09'}" vector-effect="non-scaling-stroke"/>${tick}`;
+    }).join('');
+    const plot = instrumentEnvelope(peaks, { width: 1000, top: 3, bottom: 63, demoDeck: track.demo ? safeDeck : null });
+    return `<div ${base} data-demo-duration="${duration}"><svg class="sc-waveform-svg" viewBox="0 0 1000 ${sharedAxis ? 66 : 82}" preserveAspectRatio="none" role="img" aria-label="Deck ${safeDeck} ${label}，${formatTime(duration)}">
+      <title>${escape(title)} · ${label}</title>${grid}
+      <line x1="0" x2="1000" y1="33" y2="33" stroke="currentColor" stroke-opacity=".28" vector-effect="non-scaling-stroke"/>
+      ${plot}<g data-demo-waveform-playhead transform="translate(${playheadX(lane?.position, duration)} 0)">
+        <line x1="0" x2="0" y1="1" y2="65" stroke="#f7d996" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+        <path d="M-5.5 0.5H5.5L0 7.5Z" fill="#f7d996"/>
+        <path d="M-4.5 65.5H4.5L0 60Z" fill="#f7d996" opacity=".85"/>
+      </g>
+    </svg></div>`;
+  }
   const grid = [0, 250, 500, 750, 1000].map((x, index) => {
     const anchor = index === 0 ? 'start' : index === 4 ? 'end' : 'middle';
     return `<line x1="${x}" x2="${x}" y1="12" y2="61" stroke="#8393ac" stroke-opacity=".22" vector-effect="non-scaling-stroke"/><text x="${x}" y="78" fill="#91a6bf" text-anchor="${anchor}" font-size="14">${formatTime(duration * index / 4)}</text>`;
@@ -160,6 +184,7 @@ export function updateDemoWaveformMarkers(root, decks) {
     const lane = decks[host.dataset.demoWaveform];
     if (!lane || !positive(duration)) continue;
     const playhead = host.querySelector('[data-demo-waveform-playhead]');
-    playhead?.setAttribute('transform', `translate(${playheadX(lane.position, duration)} 0)`);
+    const transform = `translate(${playheadX(lane.position, duration)} 0)`;
+    if (playhead && playhead.getAttribute('transform') !== transform) playhead.setAttribute('transform', transform);
   }
 }

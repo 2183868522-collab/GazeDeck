@@ -1,4 +1,4 @@
-import { emptyQuickState, validateQuickState } from './quick-model.js';
+import { containsWithdrawnSource, emptyQuickState, installBundledQuickState, validateQuickState } from './quick-model.js';
 
 const DB_NAME = 'eye-gesture-control/quick-model';
 const LOCAL_KEY = 'eye-gesture-control/quick-model/v1';
@@ -45,25 +45,40 @@ async function writeDatabase(state) {
 }
 
 export async function loadQuickState() {
+  let bundled, local = null;
+  const warnings = [];
+  async function restore(raw) {
+    if (!containsWithdrawnSource(raw)) return validateQuickState(raw);
+    try {
+      bundled ??= loadBundledQuickState();
+      return installBundledQuickState(raw, await bundled);
+    } catch (error) {
+      warnings.push(error.message);
+      return validateQuickState(raw);
+    }
+  }
+  try {
+    local = JSON.parse(localStorage.getItem(LOCAL_KEY));
+    if (containsWithdrawnSource(local)) {
+      local = await restore(local);
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
+    }
+  } catch (error) { warnings.push(error.message); }
   try {
     const stored = await readDatabase();
-    if (stored) return { state: validateQuickState(stored), backend: 'indexedDB' };
-    let local = null;
-    try { local = localStorage.getItem(LOCAL_KEY); } catch { /* IndexedDB still works */ }
-    if (local) {
+    if (stored || local) {
+      const raw = stored || local;
+      const state = await restore(raw);
       try {
-        const state = validateQuickState(JSON.parse(local));
-        await writeDatabase(state);
-        return { state, backend: 'indexedDB' };
-      } catch (error) {
-        return { state: emptyQuickState(), backend: 'indexedDB', warning: `备用模型档案无效：${error.message}` };
-      }
+        if (!stored || containsWithdrawnSource(raw)) await writeDatabase(state);
+      } catch (error) { warnings.push(error.message); }
+      return { state, backend: 'indexedDB', warning: warnings.join(' ') };
     }
-    return { state: emptyQuickState(), backend: 'indexedDB' };
+    return { state: emptyQuickState(), backend: 'indexedDB', warning: warnings.join(' ') };
   } catch (databaseError) {
     try {
       const stored = localStorage.getItem(LOCAL_KEY);
-      return { state: stored ? validateQuickState(JSON.parse(stored)) : emptyQuickState(),
+      return { state: stored ? await restore(JSON.parse(stored)) : emptyQuickState(),
         backend: 'localStorage', warning: databaseError.message };
     } catch (storageError) {
       return { state: emptyQuickState(), backend: 'memory',
@@ -94,5 +109,7 @@ export function exportQuickPackage(state) {
 
 export async function readQuickPackage(file) {
   if (!file || file.size > 50 * 1024 * 1024) throw new Error('模型包超过 50 MiB，无法导入');
-  return validateQuickState(JSON.parse(await file.text()));
+  const data = JSON.parse(await file.text());
+  if (containsWithdrawnSource(data)) throw new Error('此模型包包含已撤回的来源，请使用清理后的模型包。');
+  return validateQuickState(data);
 }

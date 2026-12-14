@@ -2,7 +2,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 // Keep the number beside the actual range thumb. The source element remains the
 // popup's existing readout, so none of the control or confirmation logic changes.
-export function bindSliderReadout(range, source, { hideRow = true, enabled = true } = {}) {
+export function bindSliderReadout(range, source, { hideRow = true, enabled = true, renderValue } = {}) {
   if (!range || !source) throw new Error('滑块数值绑定缺少输入或读数元素');
   const wrapper = document.createElement('div');
   wrapper.className = 'thumb-readout';
@@ -20,7 +20,8 @@ export function bindSliderReadout(range, source, { hideRow = true, enabled = tru
   let queued = false;
 
   function sync() {
-    bubble.textContent = source.textContent;
+    if (renderValue) renderValue(bubble, source.textContent);
+    else bubble.textContent = source.textContent;
     if (!active || !range.isConnected || !wrapper.getClientRects().length) return;
     const width = range.getBoundingClientRect().width;
     if (!width) return;
@@ -30,7 +31,9 @@ export function bindSliderReadout(range, source, { hideRow = true, enabled = tru
     const thumbX = thumbSize / 2 + (width - thumbSize) * fraction;
     const bubbleWidth = bubble.getBoundingClientRect().width;
     const half = Math.min(width / 2, bubbleWidth / 2);
-    bubble.style.left = `${clamp(thumbX, half, width - half)}px`;
+    const bubbleX = clamp(thumbX, half, width - half);
+    bubble.style.left = `${bubbleX}px`;
+    bubble.style.setProperty('--thumb-offset', `${thumbX - bubbleX + bubbleWidth / 2}px`);
     wrapper.style.paddingTop = `${Math.ceil(bubble.getBoundingClientRect().height) + 14}px`;
   }
   function schedule() {

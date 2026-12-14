@@ -1,0 +1,609 @@
+/* Advanced views share the conformal LCD case, operation-key feedback,
+   and compact layout foundations. The view modules supply their own parameter content. */
+@font-face {
+  font-family:"Barlow Semi Condensed";font-style:normal;font-weight:600;font-display:swap;
+  src:url("./assets/gazemix/fonts/barlow-semi-condensed-600.woff2") format("woff2");
+}
+@font-face {
+  font-family:"Barlow Semi Condensed";font-style:normal;font-weight:700;font-display:swap;
+  src:url("./assets/gazemix/fonts/barlow-semi-condensed-700.woff2") format("woff2");
+}
+
+#tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-instrument-host,.deck-sound-instrument-host,.deck-speed-instrument-host,.deck-eq-instrument-host,.deck-fx-instrument-host) { display:none; }
+#tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact,.mix-sound-compact,.mix-speed-compact,.mix-eq-compact,.mix-fx-compact) { display:none; }
+
+@media (min-width:761px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix #deckScreen:is([data-presets-lcd=true],[data-sound-lcd=true],[data-speed-lcd=true],[data-eq-lcd=true],[data-fx-lcd=true]) {
+    position:relative;isolation:isolate;container-type:size;
+    display:grid;place-items:stretch;overflow:hidden;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit:is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) {
+    --mix-latin:"Barlow Semi Condensed","PingFang SC","Microsoft YaHei",sans-serif;
+    position:relative;z-index:1;display:grid;grid-template-rows:minmax(0,1fr);
+    gap:8px;width:100%;height:100%;max-width:100%;max-height:100%;
+    min-width:0;min-height:0;margin:0;padding:0;aspect-ratio:auto;container-type:normal;
+    background:none;border:0;border-radius:0;box-shadow:none;overflow:visible;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd)::before,
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) > :is(.deck-center,.deck-controls,.deck-region,.mix-frame-svg) {
+    display:none;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix #deckScreen:is([data-presets-lcd=true],[data-sound-lcd=true],[data-speed-lcd=true],[data-eq-lcd=true],[data-fx-lcd=true]) > .mix-spectrum-backdrop {
+    display:block;position:absolute;inset:0;width:100%;height:100%;z-index:0;
+    pointer-events:none;overflow:hidden;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-instrument-host,.deck-sound-instrument-host,.deck-speed-instrument-host,.deck-eq-instrument-host,.deck-fx-instrument-host) {
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+    place-items:stretch;min-width:0;min-height:0;width:100%;height:100%;overflow:visible;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) {
+    /* Older page rules force SVG height:auto. Keep this replaced element in the
+       allocated grid row; preserveAspectRatio="xMidYMid meet" fits its drawing. */
+    display:block;grid-area:1 / 1;align-self:stretch;justify-self:stretch;
+    width:100%;height:100% !important;min-width:0;min-height:0;
+    max-width:100%;max-height:100% !important;overflow:visible;
+    --lcd-face:#2d3239;--lcd-well:#2d3239;
+    --lcd-well-a:#323840;--lcd-well-b:#312d38;
+    --lcd-wave-well-a:#23282e;--lcd-wave-well-b:#231f29;
+    --lcd-ruler-bg:#282e35;--lcd-title:#f2f2ec;
+    --lcd-title-a:#f2f2ec;--lcd-title-b:#f2f2ec;
+    --lcd-ink-a:#a8cbe3;--lcd-ink-b:#e9dafb;
+    --lcd-print:#c5cace;--lcd-print-a:#c5cace;--lcd-print-b:#d6bcef;
+    --lcd-lane-a:#a8cbe3;--lcd-lane-b:#e9dafb;
+    --lcd-reverse:#182129;--lcd-reverse-a:#182129;--lcd-reverse-b:#251e2f;
+    --lcd-badge-well-a:#3d5364;--lcd-badge-well-b:#443c4f;
+    --lcd-division:#39444c;--lcd-division-a:#39444c;--lcd-division-b:#4d4657;
+    --lcd-rim:#5b6570;--lcd-lip:#cedbe4;--lcd-shadow:#060d0f;
+    --mix-selection:#f1f3f2;--gaze-glow:#f1f3f2;--gaze-core:#ffffff;--gaze-ink:#182129;
+    --case-top:#7298b5;--case-mid:#6a90ad;--case-bot:#4f7793;
+    --deck-lane-bg:transparent;color:#f2f2ec;
+    font-family:var(--mix-latin);font-size:14px;line-height:1.3;
+    font-variant-numeric:tabular-nums;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board),
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) * { box-sizing:border-box; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) text {
+    font-family:var(--mix-latin);font-variant-numeric:tabular-nums;
+  }
+
+  /* Only the four inner operation keys remain on this subpage. The original
+     hit surface is transparent; the conformal inset artwork carries the state. */
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav] {
+    --key-ink:#f2f2ec;--key-well:#4d718b;--key-stroke:#304b60;--key-led:#c19f69;
+    outline:none;user-select:none;-webkit-tap-highlight-color:transparent;opacity:1;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav][aria-disabled] > [data-gazemix-part=surface] {
+    pointer-events:all;fill:transparent;stroke:none;filter:none;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav] > :not([data-gazemix-part=surface]) {
+    pointer-events:none;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav][aria-disabled=false] { cursor:pointer; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav] text { fill:var(--key-ink); }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav] > g:not(.mix-key-art) { stroke:var(--key-ink); }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) .mix-target-key {
+    fill:var(--key-well);stroke:var(--key-stroke);stroke-width:1.25;
+    transition:fill 140ms ease-out,stroke 140ms ease-out,stroke-width 140ms ease-out;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) .mix-key-cap {
+    fill:none;stroke:var(--gaze-core);stroke-width:1.6;opacity:0;
+    transition:opacity 120ms ease-out;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) :is(.mix-lane-pip-a,.mix-lane-pip-b) { display:none; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) .mix-key-led { fill:var(--key-led);opacity:.55; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav][aria-disabled=false]:is(:hover,:focus-visible) {
+    --key-ink:#f2f2ec;--key-well:#3b596f;--key-stroke:var(--mix-selection);--key-led:var(--mix-selection);
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav][aria-disabled=false]:is(:hover,:focus-visible) .mix-key-cap {
+    opacity:.7;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav][aria-disabled=false]:focus-visible .mix-target-key {
+    stroke-width:2.4;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav][aria-disabled=false]:active {
+    --key-well:#3b596f;--key-stroke:#f2f2ec;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav][aria-disabled=false][data-gaze-near] {
+    --key-ink:#ffffff;--key-well:#35576f;--key-stroke:var(--gaze-glow);--key-led:var(--gaze-glow);
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav][aria-disabled=false][data-eye-preview] {
+    --key-ink:var(--gaze-ink);--key-well:#a2afb9;--key-stroke:var(--gaze-core);--key-led:#182129;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav][aria-disabled=false][data-eye-preview] .mix-key-cap {
+    opacity:.88;filter:drop-shadow(0 0 3px var(--gaze-glow));
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) [data-mix-nav][aria-disabled=true] {
+    --key-ink:#c5cace;--key-well:#425d70;--key-stroke:#536470;--key-led:#748592;
+    cursor:default;opacity:.6;
+  }
+
+
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-presets-lcd .mix-presets-board [data-presets-layout=pair] { display:none; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-presets-lcd .mix-presets-board[data-control-scope=AB] [data-presets-layout=pair] { display:inline; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-presets-lcd .mix-presets-board[data-control-scope=AB] [data-presets-layout=single] { display:none; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) .mix-case { stroke-width:1.6; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) .mix-case-grain { opacity:.06; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) .mix-face-grain { opacity:.09; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-presets-lcd .mix-presets-board [data-presets-block] { pointer-events:none; }
+}
+@media (min-width:761px) and (prefers-reduced-motion:reduce) {
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) :is(.mix-target-key,.mix-key-cap) { transition:none; }
+}
+
+/* The same model and host commands drive a flowing, readable compact view.
+   It contains no scaled-down SVG chassis, legacy sectors or decorative keys. */
+@media (max-width:760px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix #deckScreen:is([data-presets-lcd=true],[data-sound-lcd=true],[data-speed-lcd=true],[data-eq-lcd=true],[data-fx-lcd=true]) {
+    display:block;position:relative;width:100%;height:auto !important;min-height:0;
+    max-height:none;overflow:visible;aspect-ratio:auto;container-type:normal;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit:is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) {
+    display:block;position:relative;width:100%;height:auto !important;min-height:0;
+    max-height:none;min-width:0;max-width:100%;margin:0;padding:0;aspect-ratio:auto;
+    border:0;border-radius:0;box-shadow:none;background:none !important;overflow:visible;
+    container-type:normal;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd)::before,
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) > :is(.deck-center,.deck-controls,.deck-region,.mix-frame-svg),
+  #tab-gazedeck.gazedeck-advanced.gazemix #deckScreen:is([data-presets-lcd=true],[data-sound-lcd=true],[data-speed-lcd=true],[data-eq-lcd=true],[data-fx-lcd=true]) > .mix-spectrum-backdrop,
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-lcd,.deck-sound-lcd,.deck-speed-lcd,.deck-eq-lcd,.deck-fx-lcd) :is(.mix-presets-board,.mix-sound-board,.mix-speed-board,.mix-eq-board,.mix-fx-board) {
+    display:none !important;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.deck-presets-instrument-host,.deck-sound-instrument-host,.deck-speed-instrument-host,.deck-eq-instrument-host,.deck-fx-instrument-host) {
+    display:block;width:100%;height:auto;min-width:0;min-height:0;max-width:100%;overflow:visible;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact,.mix-sound-compact,.mix-speed-compact,.mix-eq-compact,.mix-fx-compact) {
+    display:grid;gap:12px;width:100%;min-width:0;max-width:100%;height:auto;
+    color:#dce6df;font-family:"Barlow Semi Condensed","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.45;text-align:left;word-break:normal;overflow-wrap:anywhere;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact,.mix-sound-compact,.mix-speed-compact,.mix-eq-compact,.mix-fx-compact) *,
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact,.mix-sound-compact,.mix-speed-compact,.mix-eq-compact,.mix-fx-compact) *::before,
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact,.mix-sound-compact,.mix-speed-compact,.mix-eq-compact,.mix-fx-compact) *::after {
+    box-sizing:border-box;min-width:0;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-controls,.mix-sound-compact-controls,.mix-speed-compact-controls,.mix-eq-compact-controls,.mix-fx-compact-controls) {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-controls,.mix-sound-compact-controls,.mix-speed-compact-controls,.mix-eq-compact-controls,.mix-fx-compact-controls) button {
+    position:static;display:block;width:100%;height:auto;min-height:48px;margin:0;padding:10px 8px;
+    border:1px solid #647783;border-radius:8px;background:#39444c;color:#dce6df;
+    font-family:inherit;font-size:14px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;
+    box-shadow:none;transform:none;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-controls,.mix-sound-compact-controls,.mix-speed-compact-controls,.mix-eq-compact-controls,.mix-fx-compact-controls) button:not(:disabled):is(:hover,:focus-visible) {
+    background:#344a50;border-color:#e5c794;outline:2px solid #e5c794;outline-offset:2px;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-controls,.mix-sound-compact-controls,.mix-speed-compact-controls,.mix-eq-compact-controls,.mix-fx-compact-controls) button:disabled { opacity:.5;cursor:default; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-info,.mix-presets-compact-card,.mix-sound-compact-card,.mix-speed-compact-card,.mix-eq-compact-card,.mix-eq-compact-preview,.mix-fx-compact-card) {
+    width:100%;max-width:100%;margin:0;padding:13px;border:1px solid #48605c;
+    border-radius:12px;background:linear-gradient(160deg,#2d3239,#2d3239);box-shadow:inset 0 1px 3px #0005;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-info h2 {
+    margin:0 0 13px;padding:0;font-size:21px;line-height:1.25;color:#f2f2ec;white-space:normal;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact,.mix-sound-compact,.mix-speed-compact,.mix-eq-compact,.mix-fx-compact) p { margin:7px 0;font-size:14px;line-height:1.45; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact .mix-presets-compact-caption {
+    margin:5px 0;color:#c5cace;font-size:12px;line-height:1.4;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-name {
+    display:block;font-size:24px;line-height:1.3;color:#f2f2ec;white-space:normal;overflow-wrap:anywhere;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-status {
+    display:block;font-size:19px;font-weight:700;color:#e5c794;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact[data-status-kind=success] .mix-presets-compact-status { color:#a8cbe3; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact[data-status-kind=error] .mix-presets-compact-status { color:#f2a18c; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-detail,
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-metadata { color:#c5cace; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-changes {
+    padding-top:9px;border-top:1px solid #39444c;color:#d5e2d9;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-decks,.mix-sound-compact-decks,.mix-speed-compact-decks,.mix-fx-compact-decks) { display:grid;gap:12px;min-width:0; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-card,.mix-sound-compact-card,.mix-speed-compact-card,.mix-eq-compact-card,.mix-eq-compact-preview,.mix-fx-compact-card)[hidden] { display:none !important; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-card,.mix-sound-compact-card,.mix-speed-compact-card,.mix-eq-compact-card,.mix-eq-compact-preview,.mix-fx-compact-card)[data-deck=B] {
+    border-color:#4d4657;background:linear-gradient(160deg,#171226,#312d38);
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-card,.mix-sound-compact-card,.mix-speed-compact-card,.mix-eq-compact-card,.mix-eq-compact-preview,.mix-fx-compact-card) h3 {
+    margin:0 0 8px;font-size:18px;line-height:1.35;color:#a8cbe3;white-space:normal;overflow-wrap:anywhere;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-card,.mix-sound-compact-card,.mix-speed-compact-card,.mix-eq-compact-card,.mix-eq-compact-preview,.mix-fx-compact-card)[data-deck=B] h3 { color:#e9dafb; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-card table {
+    display:table;width:100%;max-width:100%;margin:10px 0 0;border-collapse:collapse;table-layout:fixed;
+    font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-card :is(th,td) {
+    padding:8px 4px;border:0;border-bottom:1px solid #ffffff13;background:none;text-align:left;
+    font-size:13px;line-height:1.4;white-space:normal;word-break:normal;overflow-wrap:anywhere;color:#c5cace;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-card th:first-child { width:25%; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-card thead th { font-size:12px;color:#c5cace; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-presets-compact-card td.is-changed { color:#e5c794;font-weight:700; }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-presets-compact-context,.mix-presets-compact-storage) {
+    padding:0 4px;color:#c5cace;font-size:12px;
+  }
+}
+
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-sound-tools {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  min-width:0;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-sound-tools button[data-deck-open-presets] {
+  max-width:100%;
+  padding:6px 13px;
+  border:1px solid #566d71;
+  border-radius:7px;
+  background:#25373b;
+  color:#f2f2ec;
+  font-family:"Barlow Semi Condensed","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:14px;
+  line-height:1.35;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-sound-tools button[data-deck-open-presets]:not(:disabled):is(:hover,:focus-visible) {
+  background:#344a50;
+  border-color:#e5c794;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-sound-tools button[data-deck-open-presets]:focus-visible {
+  outline:2px solid #e5c794;
+  outline-offset:2px;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-sound-tools button[data-deck-open-presets]:disabled {
+  opacity:.5;
+  cursor:default;
+}
+
+@media (min-width:761px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit.deck-sound-lcd {
+    grid-template-rows:minmax(0,1fr) auto;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-sound-lcd .mix-sound-board [data-sound-block] {
+    pointer-events:none;
+  }
+}
+
+@media (max-width:760px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-sound-compact-card {
+    color:#dce6df;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-sound-compact-volume {
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+    margin:0 0 10px;
+    padding:9px 0;
+    border-bottom:1px solid #70888350;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-sound-compact-volume strong {
+    font-size:24px;
+    font-variant-numeric:tabular-nums;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-sound-compact-eq,.mix-sound-compact-fx) {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:6px;
+    margin:6px 0 10px;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-sound-compact-eq,.mix-sound-compact-fx) > * {
+    min-width:0;
+    margin:0;
+    padding:7px 6px;
+    border:1px solid #738b8460;
+    border-radius:6px;
+    background:#070e1160;
+    font-size:13px;
+    line-height:1.4;
+    font-variant-numeric:tabular-nums;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-sound-compact-effect :is(strong,small) {
+    display:block;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-sound-compact-effect small {
+    color:#c1cdd6;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-sound-tools {
+    margin-top:12px;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-sound-tools button[data-deck-open-presets] {
+    width:100%;
+    min-height:44px;
+  }
+}
+
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tools {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  padding:2px 6px 4px;
+  color:#c5cace;
+  font:600 14px/1.4 "Barlow Semi Condensed","PingFang SC","Microsoft YaHei",sans-serif;
+  overflow-wrap:anywhere;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tool-row {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:flex-start;
+  gap:8px;
+  margin:0;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tool-row > * {
+  min-width:0;
+  max-width:100%;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tools :is(button,summary) {
+  max-width:100%;
+  margin:0;
+  padding:5px 12px;
+  border:1px solid #566d71;
+  border-radius:7px;
+  background:#25373b;
+  color:#f2f2ec;
+  font:inherit;
+  white-space:normal;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tools summary {
+  width:fit-content;
+  margin-inline:auto;
+  list-style-position:inside;
+  cursor:pointer;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tools :is(button,summary):not(:disabled):hover {
+  background:#344a50;
+  border-color:#e5c794;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tools :is(button,summary,select,input):focus-visible {
+  outline:2px solid #e5c794;
+  outline-offset:1px;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tools button:disabled {
+  opacity:.5;
+  cursor:default;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tool-row > details[open] {
+  flex:0 0 100%;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-disclosure {
+  box-sizing:border-box;
+  width:min(100%, 760px);
+  margin:8px auto 0;
+  padding:10px 12px;
+  border:1px solid #48605c;
+  border-radius:8px;
+  background:#282e35;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-disclosure p {
+  margin:4px 0;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-disclosure .row {
+  flex-wrap:wrap;
+  gap:8px;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-disclosure select {
+  max-width:100%;
+}
+
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-lcd :is(.mix-speed-field-input,.mix-speed-compact-field input) {
+  appearance:textfield;
+  box-sizing:border-box;
+  min-width:0;
+  color:#f2f2ec;
+  font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
+  font-variant-numeric:tabular-nums;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-lcd :is(.mix-speed-field-input,.mix-speed-compact-field input)::-webkit-inner-spin-button,
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-lcd :is(.mix-speed-field-input,.mix-speed-compact-field input)::-webkit-outer-spin-button {
+  appearance:none;
+  margin:0;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-lcd :is(.mix-speed-field-input,.mix-speed-compact-field input):disabled {
+  opacity:.57;
+  cursor:default;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .mix-speed-board .mix-speed-field-input {
+  display:block;
+  width:100%;
+  height:100%;
+  margin:0;
+  padding:0 4px;
+  border:1px solid transparent;
+  border-radius:4px;
+  background:transparent;
+  color:var(--speed-ink, #f2f2ec);
+  font-size:var(--speed-input-font-size, 21px);
+  font-weight:700;
+  line-height:1.2;
+  text-align:right;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .mix-speed-board .mix-speed-field-input::placeholder {
+  color:#c5cace;
+  opacity:1;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .mix-speed-board .mix-speed-field-input:focus {
+  border-color:#e5c794;
+  outline:none;
+  background:#323840e8;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .mix-speed-board .mix-speed-field-input:focus-visible {
+  outline:1px solid #e5c794;
+  outline-offset:-2px;
+}
+
+@media (min-width:761px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit.deck-speed-lcd {
+    grid-template-rows:minmax(0,1fr) auto;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-speed-board [data-speed-content] {
+    pointer-events:none;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-speed-board :is(foreignObject,.mix-speed-field-input) {
+    pointer-events:auto;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tools {
+    max-height:clamp(40px,24cqh,200px);
+    overflow:auto;
+    scrollbar-width:thin;
+    scrollbar-color:#596b77 #1c242a;
+  }
+}
+
+@media (max-width:760px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-speed-compact-match {
+    min-width:0;
+    padding:13px;
+    border:1px solid #48605c;
+    border-radius:12px;
+    background:linear-gradient(160deg,#2d3239,#2d3239);
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-speed-compact-field {
+    display:grid;
+    gap:5px;
+    align-content:start;
+    min-width:0;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-speed-compact-field input {
+    width:100%;
+    min-height:44px;
+    margin:0;
+    padding:6px 9px;
+    border:1px solid #607772;
+    border-radius:6px;
+    background:#2d3239;
+    font-size:16px;
+    line-height:1.3;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-speed-compact-field input:focus-visible {
+    outline:2px solid #e5c794;
+    outline-offset:1px;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tools {
+    margin-top:12px;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-speed-tools :is(button,summary) {
+    min-height:44px;
+    padding-block:11px;
+  }
+}
+
+
+@media (min-width:761px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-board [data-mix-nav][data-eq-active] {
+    --key-ink:#e5c794;
+    --key-led:#e5c794;
+  }
+}
+
+@media (max-width:760px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact :is(h2,h3) {
+    margin:0;
+    color:#f2f2ec;
+    line-height:1.25;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact-cards {
+    display:grid;
+    gap:8px;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact-card[data-deck=A] { --eq-ink:#a8cbe3; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact-card[data-deck=B] {
+    --eq-ink:#e9dafb;
+    border-color:#4d4657;
+    background:linear-gradient(160deg,#312d38,#312d38);
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact-status { color:#c1cdd6; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact-bands {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact-band {
+    display:grid;
+    gap:3px;
+    justify-items:center;
+    padding:8px 3px;
+    text-align:center;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact-band + .mix-eq-compact-band {
+    border-inline-start:1px solid #c5cace4a;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact-band strong {
+    color:var(--eq-ink);
+    font-size:clamp(15px,4.6vw,22px);
+    white-space:nowrap;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact-band[data-selected] {
+    color:#ffe2ad;
+    box-shadow:inset 0 2px #e5c794;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-eq-compact-preview h3 { color:#e5c794; }
+}
+
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-fx-tools {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  padding:2px 6px 8px;
+  color:#c5cace;
+  font:600 14px/1.4 "Barlow Semi Condensed","PingFang SC","Microsoft YaHei",sans-serif;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-fx-tools :is(button,select) {
+  max-width:100%;
+  margin:0;
+  padding:5px 12px;
+  border:1px solid #566d71;
+  border-radius:7px;
+  background:#25373b;
+  color:#f2f2ec;
+  font:inherit;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-fx-tools :is(button,select):focus-visible {
+  outline:2px solid #e5c794;
+  outline-offset:1px;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-fx-tools [data-real-effects-status] {
+  flex:0 0 100%;
+  margin:0;
+  text-align:center;
+  overflow-wrap:anywhere;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-fx-tools [data-real-effects-status]:empty { display:none; }
+@media (min-width:761px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit.deck-fx-lcd {
+    grid-template-rows:minmax(0,1fr) auto;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-fx-tools {
+    max-height:clamp(42px,23cqh,180px);
+    overflow:auto;
+  }
+}
+@media (max-width:760px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-fx-compact h2 { margin:0; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-fx-compact-readouts {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-fx-compact-cell {
+    display:grid;
+    justify-items:center;
+    align-content:start;
+    min-width:0;
+    gap:2px;
+    padding:6px 3px;
+    text-align:center;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-fx-compact-cell + .mix-fx-compact-cell {
+    border-inline-start:1px solid #c5cace4a;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-fx-compact-cell[data-selected] {
+    color:#ffe2ad;
+    box-shadow:inset 0 2px #e5c794;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-fx-compact-cell strong { color:#c1cdd6;font-size:18px; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-fx-compact-cell[data-fx-status=on] strong { color:#a8cbe3; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .mix-fx-compact-card[data-deck=B] .mix-fx-compact-cell[data-fx-status=on] strong { color:#e9dafb; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-fx-tools :is(select,button) { min-height:44px; }
+}

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">GazeDeck</title>
+  <desc id="desc">A silver and steel-blue eye with a split ice-blue and lilac record on a graphite tile.</desc>
+  <style>
+    .micro { display: none; }
+    @media (max-width: 48px) {
+      .grooves { display: none; }
+      .split { stroke-width: 4.8; }
+    }
+    @media (max-width: 32px) {
+      .normal { display: none; }
+      .micro { display: inline; }
+      .split { stroke-width: 6; }
+    }
+    @media (max-width: 20px) {
+      .hub { display: none; }
+      .split { stroke-width: 7.6; }
+    }
+  </style>
+  <rect id="tile" width="128" height="128" rx="25" fill="#2D3239"/>
+  <g id="eye">
+    <g class="normal">
+      <path fill="#6A90AD" d="M11.9 61.9C27.7 43 44.8 33.7 64 33.7S100.3 43 116.1 61.9Q117.7 64 116.1 66.1C100.3 85 83.2 94.3 64 94.3S27.7 85 11.9 66.1Q10.3 64 11.9 61.9Z"/>
+      <path fill="#BAC3CA" d="M11.9 61.9C27.7 43 44.8 33.7 64 33.7S100.3 43 116.1 61.9Q116.9 62.9 116.9 64H11.1Q11.1 62.9 11.9 61.9Z"/>
+      <path fill="#2D3239" d="M18.7 64C32.4 48.5 48 39.8 64 39.8S95.6 48.5 109.3 64C95.6 79.5 80 88.2 64 88.2S32.4 79.5 18.7 64Z"/>
+    </g>
+    <g class="micro">
+      <path fill="#6A90AD" d="M9.8 61.5C26 40 44.5 30.8 64 30.8S102 40 118.2 61.5Q120 64 118.2 66.5C102 88 83.5 97.2 64 97.2S26 88 9.8 66.5Q8 64 9.8 61.5Z"/>
+      <path fill="#BAC3CA" d="M9.8 61.5C26 40 44.5 30.8 64 30.8S102 40 118.2 61.5Q119.1 62.7 119.1 64H8.9Q8.9 62.7 9.8 61.5Z"/>
+      <path fill="#2D3239" d="M18.7 64C33.4 47.7 47.7 38.9 64 38.9S94.6 47.7 109.3 64C94.6 80.3 80.3 89.1 64 89.1S33.4 80.3 18.7 64Z"/>
+    </g>
+  </g>
+  <g id="record" transform="rotate(18 64 64)">
+    <circle cx="64" cy="64" r="19" fill="#A8CBE3"/>
+    <path d="M64 45a19 19 0 0 1 0 38Z" fill="#E9DAFB"/>
+    <g class="grooves" fill="none" stroke-width="1.25" stroke-linecap="round">
+      <path d="M50.49 58.81a14.47 14.47 0 0 0 2.28 14.3" stroke="#779AB3"/>
+      <path d="M77.51 69.19a14.47 14.47 0 0 0-2.28-14.3" stroke="#BAA5CD"/>
+    </g>
+    <path class="split" d="M64 44.5v39" stroke="#2D3239" stroke-width="3.3"/>
+    <circle class="hub" cx="64" cy="64" r="3.1" fill="#2D3239"/>
+  </g>
+</svg>

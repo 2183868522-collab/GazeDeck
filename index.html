@@ -4,20 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>眼动手势控制 · 原型</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="assets/gazemix/gazedeck-icon.svg">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="gazedeck.css">
   <link rel="stylesheet" href="gazedeck-advanced.css">
   <link rel="stylesheet" href="gazemix-blocks.css">
+  <link rel="stylesheet" href="gazemix-home.css">
+  <link rel="stylesheet" href="gazemix-tracks.css">
+  <link rel="stylesheet" href="gazemix-intro.css">
+  <link rel="stylesheet" href="gazemix-presets.css">
+  <link rel="stylesheet" href="gazemix-playback-popups.css">
+  <link rel="stylesheet" href="gazemix-preset-popups.css">
+  <link rel="stylesheet" href="gazemix-adjustment-popups.css">
+  <link rel="stylesheet" href="gazemix-workspace.css">
+  <link rel="stylesheet" href="gazemix-stage.css">
+  <link rel="stylesheet" href="gazemix-utilities.css">
+  <link rel="stylesheet" href="gazemix-motion.css">
+  <link rel="stylesheet" href="gazemix-training.css">
+  <link rel="stylesheet" href="gazemix-workbench-panels.css">
 </head>
 <body>
   <header>
-    <h1>眼动手势控制 <small>原型 v0.4</small></h1>
+    <h1 class="wb-brand">GazeDeck <small>训练工作台</small></h1>
     <label class="user-pick">当前用户 <select id="userSelect"></select></label>
     <button id="newUser">＋ 新用户</button>
     <button id="quickLaunch" class="primary">快捷体验</button>
+    <details class="wb-device wb-panel-device"><summary title="摄像头设置" aria-label="摄像头设置"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-camera"></use></svg></summary><div id="panelCameraControls" class="wb-device-pop"></div></details>
     <span id="status" class="pill">正在加载模型…</span>
-    <span id="pausePill" class="pill hidden">已暂停</span>
     <span id="fpsPill" class="pill muted">— fps</span>
     <label class="language-switch"><span>语言</span><select data-language-select>
       <option value="zh-CN" data-i18n-skip>简体中文</option><option value="en" data-i18n-skip>English</option>
@@ -25,31 +38,79 @@
   </header>
 
   <div id="captureHud" class="capture-hud hidden" aria-live="polite">
-    <div class="capture-hud-copy">
+    <div class="capture-hud-copy"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-record"></use></svg>
       <strong id="captureTitle">采集中</strong>
       <span id="captureProgressText"></span>
     </div>
     <div class="capture-hud-track"><div id="captureProgressBar"></div></div>
-    <button id="captureStop" class="danger hidden">取消本次录入</button>
+    <button type="button" id="captureStop" class="danger hidden">取消本次录入</button>
   </div>
 
-  <section id="gazeSliderOverlay" class="gaze-slider-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gazeSliderTitle">
-    <div class="gaze-slider-heading">
-      <div><span class="eyebrow">连续控制</span><h2 id="gazeSliderTitle">音量</h2></div>
-    </div>
-    <div class="gaze-zones" aria-hidden="true">
-      <span>◀ 减少</span><span>中央停止</span><span>增加 ▶</span>
-    </div>
-    <div class="gaze-value-track"><div id="gazeSliderFill"></div><i id="gazeSliderThumb"></i><strong id="gazeSliderValue" class="gaze-slider-thumb-value">70%</strong></div>
-    <ol id="gazeTrackList" class="gaze-track-list hidden" aria-label="可选曲目"></ol>
-    <p id="gazeSliderState" class="gaze-slider-state">请先看中央</p>
-    <p id="gazeSliderHelp" class="muted">向左看减少，向右看增加，回到中央停止。</p>
-    <div class="gaze-slider-buttons">
-      <button id="cancelGazeSlider">上看 · 恢复打开时原值</button>
-      <button id="confirmGazeSlider" class="primary">下看 · 保留并关闭</button>
-    </div>
-  </section>
-
+  <dialog id="gazeSliderOverlay" class="wb-dialog wb-volume" aria-labelledby="gazeSliderTitle">
+    <div class="wb-dialog-head"><h2 id="gazeSliderTitle">音量</h2><span>视线滑块试用</span><small><span>打开时原值</span> <b id="wbVolumeInitial"></b></small></div>
+    <div class="wb-big-value"><svg class="wb-digits" viewBox="0 0 100 50" aria-hidden="true"><g id="wbVolumeDigits"></g></svg><span class="wb-sr" id="gazeSliderValue"></span><span aria-hidden="true">%</span></div>
+    <div class="wb-volume-scale"><div class="gaze-value-track"><div id="gazeSliderFill"></div><i id="gazeSliderThumb"></i><i class="wb-original-mark" title="打开时原值"></i></div>
+      <div class="wb-ruler-labels" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div></div>
+    <div class="gaze-zones"><span data-zone="left"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-left"></use></svg> 左看减少</span><span data-zone="center"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-eye"></use></svg> 中央停止</span><span data-zone="right"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-right"></use></svg> 右看增加</span></div>
+    <p id="gazeSliderState" class="gaze-slider-state">请先看中央</p><p id="gazeSliderHelp" class="wb-note">偏移越大，调节越快。回到中央时保持当前值。</p>
+    <div class="wb-dialog-keys"><button type="button" id="cancelGazeSlider" class=""><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-up"></use></svg><span>上看 · 恢复原值并停留</span></button><button type="button" id="confirmGazeSlider" class="primary"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-down"></use></svg><span>下看 · 保留并关闭</span></button></div>
+    <p class="wb-key-hint">Esc 放弃本次调节</p>
+  </dialog>
+  <dialog id="wbEnvironmentDialog" class="wb-dialog" aria-labelledby="wbEnvironmentTitle">
+    <div class="wb-dialog-head"><h2 id="wbEnvironmentTitle">选择训练环境</h2><small>新静息校准已保存</small></div>
+    <div class="wb-environment-cards">
+      <section><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-folder"></use></svg> <span>原训练环境</span> <b id="wbOldEnv"></b></h3><p>可用于识别的样本</p><strong id="wbOldCount"></strong>
+        <p>继续使用现有动作样本。</p><button type="button" id="keepCurrentBaseline" class="primary"><span>继续使用原环境与样本</span></button></section>
+      <section><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-folder"></use></svg> <span>新校准环境</span> <b id="wbNewEnv"></b></h3><p>可用于识别的样本</p><strong id="wbNewCount"></strong>
+        <p>启用后使用此环境的样本。</p><button type="button" id="activatePendingBaseline">启用新环境</button></section>
+    </div><p class="wb-dialog-tip"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-sun"></use></svg> <span>仅光照改变时，可以先保留原环境，再使用「适配当前光照」。</span></p>
+  </dialog>
+  <dialog id="wbDeleteRound" class="wb-dialog wb-small-dialog" aria-labelledby="wbDeleteTitle">
+    <div class="wb-dialog-head"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-trash"></use></svg><h2 id="wbDeleteTitle">删除本轮测试数据？</h2></div>
+    <p>将删除本轮调优及对应的独立确认记录。已应用的训练样本会保留。</p><p class="wb-note">删除后可开始下一轮测试。</p>
+    <div class="wb-dialog-keys"><button type="button" id="wbDeleteCancel" autofocus>取消</button><button type="button" id="wbDeleteConfirm" class="danger"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-trash"></use></svg><span>删除本轮数据</span></button></div>
+  </dialog>
+  <dialog id="testReview" class="wb-dialog wb-trial-dialog hidden" aria-labelledby="wbReviewTitle">
+    <div class="wb-dialog-head"><h2 id="wbReviewTitle">请确认本次试验</h2><span id="wbReviewPhase"></span><button type="button" id="wbReviewStop" class=""><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-stop"></use></svg><span>停止测试</span></button></div>
+    <div class="wb-review-values"><div><span>要求动作</span><strong id="testTarget"></strong></div>
+      <div><span>模型检测</span><strong id="testPrediction"></strong><small id="wbReviewGuess"></small></div></div>
+    <div id="testTrialDetail" class="wb-review-detail"><span>候选事件</span><b id="wbEventCount"></b><span>模板距离</span><b id="wbEventDistance"></b></div>
+    <p id="wbLostFace" class="wb-warning" hidden>期间曾丢失人脸，建议作废</p>
+    <div class="wb-review-label"><label for="actualGesture">实际做出的动作</label><select id="actualGesture"></select><button type="button" id="correctTrial" class=""><span>使用纠正标签</span></button></div>
+    <div class="wb-dialog-keys"><button type="button" id="invalidateTrial" class="danger"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-stop"></use></svg><span>本次作废</span></button><button type="button" id="confirmTrial" class="primary"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-check"></use></svg><span>我已按提示完成</span></button></div>
+  </dialog>
+  <dialog id="wbParameterDialog" class="wb-dialog" aria-labelledby="wbParameterTitle">
+    <form method="dialog" class="wb-dialog-head">
+      <h2 id="wbParameterTitle">参数说明</h2>
+      <button type="submit">关闭</button>
+    </form>
+    <div id="wbParameterHelp"></div>
+  </dialog>
+  <dialog id="wbActionDialog" class="wb-dialog wb-small-dialog" aria-labelledby="wbActionTitle" aria-describedby="wbActionMessage">
+    <form method="dialog">
+      <div class="wb-dialog-head"><h2 id="wbActionTitle"></h2></div>
+      <p id="wbActionMessage"></p>
+      <label id="wbActionField" hidden><span>新动作名称</span><input id="wbActionInput" type="text" autocomplete="off"></label>
+      <div class="wb-dialog-keys"><button type="button" id="wbActionCancel">取消</button><button type="submit" id="wbActionAccept" value="accept"></button></div>
+    </form>
+  </dialog>
+  <div id="wbTestCapture" class="wb-capture-board" hidden>
+    <div class="wb-capture-title"><h2>按提示做动作</h2><span>动作采集</span></div>
+    <div class="wb-capture-case">
+      <div class="wb-capture-side"><h3>本轮进度</h3><span>当前试次</span><div class="wb-trial-number"><svg class="wb-digits" viewBox="0 0 100 50" aria-hidden="true"><g id="wbTrialDigits"></g></svg><span class="wb-sr" id="wbCaptureNumber"></span> <b id="wbCaptureTotal"></b></div>
+        <progress id="wbCaptureTrials" value="0" max="1"></progress><p>每次动作完成后，确认自己实际做出的动作。</p><strong id="wbTrialState" class="wb-sensor-state"></strong>
+        <button type="button" id="wbResumeReview" class="primary" hidden>继续确认本次试验</button></div>
+      <div class="wb-capture-monitor"><div class="wb-monitor-caption"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-camera"></use></svg> <span>摄像头监看</span></div><div id="wbTestCameraSlot" class="wb-screen"></div>
+        <div class="wb-capture-meter"><div class="wb-meter-title"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-signal"></use></svg> <strong>动作活跃度</strong><svg class="wb-digits" viewBox="0 0 100 50" aria-hidden="true"><g id="wbTestActivity"></g></svg><span class="wb-sr" id="wbCaptureActivity"></span><span data-wb-slot="segment"></span></div>
+          <div data-wb-slot="meter"></div><div class="wb-scale"><span class="wb-off">结束阈值 <b id="wbCaptureOff"></b></span><span class="wb-on">起始阈值 <b id="wbCaptureOn"></b></span></div></div></div>
+      <div class="wb-capture-side wb-capture-task"><h3>本次目标</h3><h4><span class="wb-action-icon"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-eye"></use></svg></span> <span id="wbCaptureGesture"></span></h4>
+        <p id="wbCaptureGuide"></p><div id="wbCaptureHint"></div></div></div>
+  </div>
+  <div class="wb-rest-copy" hidden>
+    <div class="wb-rest-caption"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-camera"></use></svg><span>摄像头监看</span></div>
+    <div class="wb-rest-readout"><span id="wbRestPhase" class="wb-sensor-state"></span><span>采集时长 5 秒</span></div>
+    <h2 id="wbRestInstruction"></h2><p id="wbRestDetail"></p>
+  </div>
   <main>
     <section class="left">
       <div class="row camera-row">
@@ -65,7 +126,8 @@
       <div class="stage">
         <video id="video" playsinline muted></video>
         <canvas id="overlay"></canvas>
-        <div id="prompt" class="prompt hidden"></div>
+        <div id="prompt" class="prompt hidden" aria-describedby="captureGestureHint"></div>
+        <p id="captureGestureHint" class="capture-gesture-hint"></p>
         <div id="flash" class="flash"></div>
         <div id="noFace" class="noface hidden">未检测到人脸</div>
           <div id="faceGuide" class="face-guide hidden" aria-live="polite">
@@ -93,20 +155,84 @@
 
     <section class="right">
       <nav class="tabs">
-        <button data-tab="train" class="active">① 校准与录制</button>
-        <button data-tab="eval">② 评估</button>
-        <button data-tab="board">③ 沟通板</button>
-        <button data-tab="music">④ 节拍伴奏</button>
-        <button data-tab="settings">⑤ 设置</button>
-        <button data-tab="test">⑥ 测试与改进</button>
-        <button data-tab="gazedeck">⑦ GazeDeck 进阶控制</button>
-        <button data-tab="quick">⑧ 快捷体验</button>
+        <button data-tab="train" class="active"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-record"></use></svg><span class="wb-tab-index">① </span><span>校准与录制</span></button>
+        <button data-tab="settings"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-settings"></use></svg><span class="wb-tab-index">② </span><span>设置</span></button>
+        <button data-tab="test"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-test"></use></svg><span class="wb-tab-index">③ </span><span>测试与改进</span></button>
+        <button data-tab="gazedeck"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-eye"></use></svg><span class="wb-tab-index">④ </span><span>眼动控制面板</span></button>
+        <button data-tab="quick"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-quick"></use></svg><span class="wb-tab-index">⑤ </span><span>快捷体验</span></button>
+        <span class="wb-nav-note"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-eye"></use></svg><span>工作台仅显示识别反馈</span></span>
       </nav>
 
       <div id="tab-train" class="tab active">
-        <p class="hint">识别只在「③ 沟通板」「④ 节拍伴奏」「⑦ GazeDeck 进阶控制」触发操作；在本页可以放心录制。</p>
+        <div class="wb-heading">
+          <h2>校准与录制</h2><span class="wb-mode">个人模式</span>
+          <div class="wb-context"><span>训练环境 <b id="wbEnvironment">—</b></span><span>当前样本 <b id="wbSampleCount">0</b></span></div>
+          <button id="wbLight" type="button"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-sun"></use></svg><span>适配当前光照</span></button>
+        </div>
+        <div class="wb-case wb-personal">
+          <section class="wb-wing wb-left">
+            <h3><span>训练步骤</span><small id="wbStepNumber"></small></h3>
+            <div class="wb-steps">
+              <button type="button" data-wb-step="rest" aria-pressed="false"><span class="wb-num">01</span><b>静息校准</b><small id="wbStep-rest"></small></button>
+              <button type="button" data-wb-step="directions" aria-pressed="false"><span class="wb-num">02</span><b>五方向校准</b><small id="wbStep-directions"></small></button>
+              <button type="button" data-wb-step="samples" aria-pressed="false"><span class="wb-num">03</span><b>动作样本录制</b><small id="wbStep-samples"></small></button>
+              <button type="button" data-wb-step="slider" aria-pressed="false"><span class="wb-num">04</span><b>视线滑块校准</b><small id="wbStep-slider"></small></button>
+            </div>
+          </section>
+          <div class="wb-monitor">
+              <div class="wb-monitor-top"><strong><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-camera"></use></svg><span>摄像头监看</span></strong>
+                <span class="wb-camera-name" data-wb-device></span><span class="wb-fps" data-wb-slot="fps"></span>
+                <details class="wb-device"><summary aria-label="摄像头设置" title="摄像头设置"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-settings"></use></svg></summary>
+                  <div class="wb-device-pop" id="trainCameraControls"></div></details></div>
+              <div id="trainCameraSlot" class="wb-screen">
+                <div class="wb-camera-idle"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-camera"></use></svg><button type="button" data-wb-start>启动摄像头</button></div>
+              </div></div>
+          <div class="wb-readout wb-activity">
+            <div class="wb-meter-title">
+              <strong><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-signal"></use></svg><span>动作活跃度</span></strong>
+              <svg class="wb-digits" viewBox="0 0 96 50" role="img" aria-labelledby="activityValue"><g id="wbActivityDigits"></g></svg>
+              <span data-wb-slot="segment"></span>
+            </div>
+            <div data-wb-slot="meter"></div>
+            <div class="wb-scale"><span>0</span><span class="wb-off">结束阈值 <b id="wbOff">—</b></span><span class="wb-on">起始阈值 <b id="wbOn">—</b></span><span>8</span></div>
+          </div>
+          <section class="wb-wing wb-right"><h3><span id="wbTaskHeading">当前步骤</span><small id="wbRecState" hidden>录制中</small></h3>
+            <div id="wbIdleTasks">
+              <div class="wb-task" data-wb-task="rest" hidden>
+                <h4>静息校准</h4><p>放松并看屏幕中央 5 秒，可以自然眨眼。</p>
+                <button type="button" data-wb-action="calibrate" class="primary">开始静息校准</button>
+                <button type="button" data-wb-environment id="wbPendingButton" hidden>选择训练环境</button>
+              </div>
+              <div class="wb-task" data-wb-task="directions" hidden>
+                <h4>五方向校准</h4><p>依次注视中央、左、右、上、下，记录舒适的眼动范围。</p>
+                <button type="button" data-wb-action="calibrateGaze" class="primary">开始五方向校准</button>
+              </div>
+              <div class="wb-task" data-wb-task="samples" hidden>
+                <h4>动作样本录制</h4><p>先看屏幕中央，做完动作后看回中央。</p>
+                <label class="wb-gesture-pick">选择动作<select id="wbGesture"></select></label>
+                <button type="button" data-wb-action="record" class="primary">开始录制</button>
+              </div>
+              <div class="wb-task" data-wb-task="slider" hidden>
+                <h4>视线滑块校准</h4><p>依次注视左、中央、右侧目标，建立连续调节的标尺。</p>
+                <button type="button" data-wb-action="calibrateSlider" class="primary">录制滑块左右标尺</button>
+                <button type="button" data-wb-action="tryGazeSlider">试用音量滑块</button>
+              </div>
+            </div>
+            <div id="wbLiveTask" hidden>
+              <h4><span class="wb-action-icon"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-left"></use></svg></span><span id="wbLiveGesture"></span></h4>
+              <p id="wbGestureGuide"></p><div id="wbCueSlot"></div>
+              <div class="wb-trial"><span id="wbTrialTitle">本轮进度</span><b id="wbTrial"></b></div>
+              <progress id="wbTrialBar" value="0" max="1" aria-labelledby="wbTrialTitle"></progress>
+              <small><span>已采集</span> <b id="wbCollected">0</b></small>
+              <div id="wbCancelSlot"></div>
+            </div>
+          </section>
+        </div>
+        <details id="wbTrainingDetails" class="wb-drawer"><summary>训练设置与样本管理</summary><div class="wb-drawer-content">
+
+        <p class="hint">校准与录制期间，识别结果仅供查看。音乐控制在「④ 眼动控制面板」中进行。</p>
         <h3>第 1 步 · 静息校准</h3>
-        <p>请病人放松、看着屏幕中央 5 秒，期间可以自然眨眼。换了环境（光线、坐姿、眼镜）时重做一次。</p>
+        <p>首次使用时，放松并看着屏幕中央 5 秒，期间可以自然眨眼。已有样本且光线改变时，请使用下方“适配当前光照”，保留原训练环境与样本。</p>
         <button id="calibrate" class="primary">开始静息校准</button>
         <span id="baselineInfo" class="muted"></span>
         <div class="row">
@@ -115,18 +241,25 @@
         </div>
         <p id="baselineRecoveryInfo" class="hint hidden" role="status"></p>
         <div id="pendingBaselinePanel" class="gaze-calibration-card hidden">
-          <p id="pendingBaselineInfo"></p>
-          <div class="row">
-            <button id="keepCurrentBaseline" class="primary">继续使用原环境与样本</button>
-            <button id="activatePendingBaseline">启用新环境（需重新录制）</button>
-          </div>
+          <p id="pendingBaselineInfo"></p><button type="button" data-wb-environment>选择训练环境</button>
         </div>
+        <section class="gaze-calibration-card lighting-adaptation-card" aria-labelledby="lightingAdaptationTitle">
+          <h3 id="lightingAdaptationTitle">适配当前光照（保留样本）</h3>
+          <p>在新光照下看屏幕中央，倒数后采集 5 秒静息数据，可以自然眨眼。仅修正本次使用的静息中心偏移，保留训练尺度、动作样本与原校准。</p>
+          <div class="row">
+            <button id="adaptLighting" class="primary">适配当前光照</button>
+            <button id="restoreLighting" disabled>恢复训练校准</button>
+          </div>
+          <p id="lightingAdaptationStatus" role="status" aria-live="polite"></p>
+          <p id="lightingAdaptationDetails" class="muted"></p>
+          <p class="muted">适配仅在本次页面会话有效；刷新、切换用户、训练环境或摄像头后需重新适配。适配期间可测试识别并使用眼动控制面板；录制样本或更新校准前，请先恢复训练校准。若滑块仍偏移，请恢复后重新进行左右标尺校准。</p>
+        </section>
 
         <div class="gaze-calibration-card">
           <h3>第 2 步 · 个性化眼动校准</h3>
           <p>系统会记录眼部开合比例作为参考，并根据五方向的实际眼动范围与静止波动，保守调整各轴起始灵敏度。眼睛形状不会单独触发放大；信号偏弱时不会放大噪声，也不会改变全局活跃度阈值。建议录入样本前完成；可以跳过并使用默认参数。</p>
           <p class="eye-calibration-instruction">请保持头部自然稳定，视线朝目标方向移动到可舒适保持的最远位置。</p>
-          <p class="muted">倒数和注视保持时间可在「⑤ 设置 → 校准节奏」中分别调整。</p>
+          <p class="muted">倒数和注视保持时间可在「② 设置 → 校准节奏」中分别调整。</p>
           <div class="row">
             <button id="calibrateGaze" class="primary">开始五方向校准</button>
           </div>
@@ -134,7 +267,7 @@
         </div>
 
         <h3>第 3 步 · 录制动作样本</h3>
-        <p>每类动作建议录 5–10 次。点「录」后有 3 秒倒数，看到「现在：…」时做动作。<b>「自然」</b>类录的是平时不经意的眨眼和扫视——它就是防误触的关键，务必录。</p>
+        <p>每类动作建议录 5–10 次。录制指定动作时，先看屏幕中央，3 秒倒数结束后按提示做动作，做完再看回中央。<b>「自然」</b>类录的是平时不经意的眨眼和扫视——它就是防误触的关键，务必录。</p>
         <p id="sampleArchiveInfo" class="hint" role="status"></p>
         <table class="gesture-table">
           <thead><tr><th>动作</th><th>已保存样本（当前环境）</th><th></th></tr></thead>
@@ -147,36 +280,63 @@
         <div class="gaze-calibration-card" id="sliderCalibrationCard">
           <h3>第 4 步 · 视线滑块校准与试用</h3>
           <p>保持头部自然稳定，依次注视左、中央、右侧的蓝色目标点，录制滑块的左右标尺。此校准独立于五方向个性化校准，不改变已录制的动作样本。</p>
-          <p class="muted">如果目标切换太快，可在「⑤ 设置 → 校准节奏」放慢滑块校准。</p>
+          <p class="muted">如果目标切换太快，可在「② 设置 → 校准节奏」放慢滑块校准。</p>
           <div class="row">
             <button id="calibrateSlider" class="primary">录制滑块左右标尺</button>
             <button id="tryGazeSlider">试用音量滑块</button>
-            <button id="tryTrackPicker">试用曲目选择滑块</button>
           </div>
           <p id="gazeCalibrationInfo" class="muted">视线滑块尚未校准</p>
-          <p class="muted">曲目选择与音量滑块共用左右标尺及确认方式；请先在「④ 节拍伴奏」添加音频，最多 5 首，每首对应 20 个刻度。</p>
+        </div>
+        </div></details>
+        <div class="wb-footer wb-logbar">
+          <details id="wbDiagnostics">
+            <summary><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-log"></use></svg><span>识别记录</span><span id="wbRecent" class="wb-recent"></span></summary>
+            <div data-wb-slot="log"></div><div data-wb-slot="features"></div>
+          </details>
+          <button type="button" class="wb-enter-panel" data-wb-action="panel">
+            <svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-eye"></use></svg>
+            <span>进入眼动控制面板</span>
+            <svg class="wb-icon wb-enter-arrow" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-right"></use></svg>
+          </button>
         </div>
       </div>
 
       <div id="tab-gazedeck" class="tab"></div>
 
       <div id="tab-quick" class="tab">
-        <div class="quick-shell">
-          <div class="quick-heading">
-            <div><span class="eyebrow">GazeDeck · 通用识别</span><h2>快捷体验</h2><p>无需先录制个人动作样本；启动摄像头后自动建立短暂静息基线。</p></div>
-            <div class="quick-model-badge"><span>当前模型</span><strong id="quickModelName">正在加载…</strong><small id="quickModelMeta"></small></div>
+        <div class="wb-heading"><h2>快捷体验</h2><span class="wb-mode">通用识别模型</span></div>
+        <div class="wb-case wb-general">
+          <section class="wb-wing wb-left"><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-box"></use></svg><span>当前模型</span></h3>
+            <h4 id="quickModelName">正在加载…</h4><small id="wbModelState" class="wb-model-state"></small>
+            <div class="wb-model-number"><span>时序模板</span><svg class="wb-digits" viewBox="0 0 140 50" role="img" aria-labelledby="wbTemplateDigits"><g id="wbTemplateDigits"></g></svg></div>
+            <p>本次基线仅用于当前会话。</p>
+          </section>
+          <div class="wb-monitor">
+              <div class="wb-monitor-top"><strong><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-camera"></use></svg><span>摄像头监看</span></strong>
+                <span class="wb-camera-name" data-wb-device></span><span class="wb-fps" data-wb-slot="fps"></span>
+                <details class="wb-device"><summary aria-label="摄像头设置" title="摄像头设置"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-settings"></use></svg></summary>
+                  <div class="wb-device-pop" id="quickCameraControls"></div></details></div>
+              <div id="quickCameraSlot" class="wb-screen">
+                <div class="wb-camera-idle"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-camera"></use></svg><button type="button" data-wb-start>启动摄像头</button></div>
+              </div></div>
+          <div class="wb-readout wb-baseline">
+            <div class="wb-baseline-title"><strong>临时静息基线</strong>
+              <span class="wb-baseline-count"><svg class="wb-digits" viewBox="0 0 62 50" aria-hidden="true"><g id="wbBaseDigits"></g></svg><b id="wbBaseFrames" class="wb-sr">0</b> / <span id="wbBaseTarget"></span> <span>采集帧</span></span>
+            </div>
+            <progress id="wbBaseBar" value="0" max="1" aria-label="临时静息基线"></progress>
+            <p id="quickCameraStatus" role="status">正在准备快捷体验…</p>
+            <button id="quickEnterAdvanced" class="primary" disabled><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-eye"></use></svg><span>进入眼动控制面板</span></button>
           </div>
-          <div id="quickCameraSlot" class="quick-camera-slot"></div>
-          <div id="quickCameraControls" class="quick-camera-controls"></div>
-          <p id="quickCameraStatus" class="quick-camera-status" role="status">正在准备快捷体验…</p>
-          <div class="quick-live-result" aria-live="polite">
-            <span>实时识别</span><strong id="quickPrediction" data-state="rest">等待动作</strong><small id="quickPredictionDetail">不会在本页执行控制指令</small>
-          </div>
-          <div id="quickGestureGrid" class="quick-gesture-grid"></div>
-          <div class="quick-entry-row"><button id="quickEnterAdvanced" class="primary" disabled>沿用快捷模型进入进阶控制</button><p id="quickAdvancedHint" class="muted"></p></div>
+          <section class="wb-wing wb-right"><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-eye"></use></svg><span>可识别动作</span></h3>
+            <div id="quickGestureGrid" class="wb-gestures"></div>
+            <div class="wb-prediction" aria-live="polite"><span>实时识别</span><strong id="quickPrediction" data-state="rest">等待基线就绪</strong><small id="quickPredictionDetail"></small></div>
+          </section>
+        </div>
+        <details id="wbQuickManager" class="quick-manager wb-drawer">
+          <summary><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-settings"></use></svg><span>快捷体验模型管理</span><span id="quickAdvancedHint" class="wb-recent"></span></summary>
+          <p id="quickModelMeta"></p>
+          <details><summary>各动作的来源样本数</summary><ul id="quickGestureCounts"></ul></details>
           <div id="quickActiveReport" class="quick-active-report"></div>
-          <details class="quick-manager" open>
-            <summary>快捷体验模型管理</summary>
             <p class="muted">来源样本与个人档案分开保存。修改来源数据后先生成候选版本；当前启用的模型不会自动改变。历史测试记录不直接参与训练。</p>
             <div class="row"><label>选择用户 <select id="quickSourceUser"></select></label>
               <button id="quickSyncSelected" disabled>加入所选用户最新样本</button><button id="quickSyncAll" disabled>同步全部用户最新样本</button></div>
@@ -191,207 +351,57 @@
               <label class="file-btn">导入快捷模型包<input id="quickImport" type="file" accept="application/json,.json" disabled></label></div>
             <p id="quickStorageInfo" class="muted"></p>
           </details>
-          <p id="quickMessage" class="quick-message" role="status"></p>
-        </div>
+        <p id="quickMessage" class="quick-message" role="status"></p>
       </div>
 
-      <div id="tab-eval" class="tab">
-        <p>「留一法」：把每个样本拿出来，用其余样本去识别它。这能估计识别器在<b>这个人</b>身上的准确率，但比真实使用偏乐观（样本都是在提示下做的）。</p>
-        <button id="runEval" class="primary">运行评估</button>
-        <div id="evalResult"></div>
-        <h3>实时测试</h3>
-        <p>在本页做动作，左下「识别记录」会显示识别结果和距离（越小越像），但不会触发任何操作。</p>
+      <div id="tab-settings" class="tab wb-details-tab">
+        <div class="wb-heading"><h2>设置</h2><span class="wb-mode">个人档案与识别参数</span><span class="wb-context"><span>当前用户</span> <b id="wbSettingsUser" data-i18n-skip></b></span><button type="button" id="wbOpenParameterHelp" hidden aria-haspopup="dialog" aria-controls="wbParameterDialog">参数说明</button></div>
+        <div class="wb-panel-case wb-settings-case"><div class="wb-category-list" id="wbSettingsNav" role="group" aria-label="设置分类"><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-settings"></use></svg><span>设置分类</span></h3><button id="wbCat-profile" type="button" aria-controls="wbSettings-profile" aria-pressed="true" data-wb-category="profile"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-user"></use></svg><span>用户与档案</span></button>
+<button id="wbCat-recognition" type="button" aria-controls="wbSettings-recognition" aria-pressed="false" data-wb-category="recognition"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-signal"></use></svg><span>识别与评分</span></button>
+<button id="wbCat-calibration" type="button" aria-controls="wbSettings-calibration" aria-pressed="false" data-wb-category="calibration"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-range"></use></svg><span>校准与滑块</span></button>
+<button id="wbCat-camera" type="button" aria-controls="wbSettings-camera" aria-pressed="false" data-wb-category="camera"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-camera"></use></svg><span>摄像头辅助</span></button></div>
+          <div class="wb-setting-content"><section class="wb-setting-page" data-wb-form="profile" id="wbSettings-profile" aria-labelledby="wbCat-profile"><h3 class="wb-form-title">用户与档案</h3><div class="wb-profile-row"><label>用户名称<input id="profileName" maxlength="20"></label><button type="button" id="exportProfile" class=""><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-download"></use></svg><span>导出此用户档案</span></button>
+  <label class="file-btn" tabindex="0"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-upload"></use></svg><span>导入为新用户</span><input id="importProfile" type="file" accept="application/json"></label></div>
+  <h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-folder"></use></svg><span>档案存储空间</span></h3><div class="wb-storage-grid"><div><span>已用空间</span><strong id="storageUsage">—</strong></div><div><span>估算剩余</span><strong id="storageRemaining">—</strong></div><div><span>浏览器估算配额</span><strong id="storageQuota">—</strong></div><div><span>约可再录样本</span><strong id="storageSamplesRemaining">—</strong></div></div>
+  <meter id="wbStorageMeter" aria-label="已用空间" min="0" max="1" value="0" hidden></meter><div class="wb-storage-status"><p id="storageBackend" class="wb-note"></p><button type="button" id="refreshStorage" class=""><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-reset"></use></svg><span>刷新估算</span></button></div>
+  <div class="wb-inline wb-rule"><label>计算设备 <select id="delegate"><option value="GPU">GPU（默认）</option><option value="CPU">CPU</option></select></label><span class="wb-note">改后需刷新页面</span></div>
+  <div class="wb-inline wb-profile-actions"><strong>档案操作</strong><button type="button" id="resetProfile" class=""><span>清空此用户的校准与样本</span></button><button type="button" id="deleteUser" class="danger"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-trash"></use></svg><span>删除此用户</span></button></div></section><section class="wb-setting-page" data-wb-form="recognition" id="wbSettings-recognition" aria-labelledby="wbCat-recognition" hidden><h3 class="wb-form-title">识别与评分</h3><div id="sliders" class="wb-settings-cols"><div><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-signal"></use></svg><span>动作分段</span></h3><div id="wbSegFaders"></div></div><div><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-record"></use></svg><span>模板比对与录制</span></h3><div id="wbMatchFaders"></div></div></div>
+   <div class="wb-flags"><div><h4>控制面板执行</h4><label class="wb-switch"><input id="gazeDeckUseClosestGuess" type="checkbox"><span>允许未知结果执行最像动作的指令。</span></label></div>
+     <div><h4>测试评分</h4><label class="wb-switch"><input id="testCountClosestGuess" type="checkbox"><span>最像实际动作时，将未知计为成功。</span></label></div></div>
+   </section><section class="wb-setting-page" data-wb-form="calibration" id="wbSettings-calibration" aria-labelledby="wbCat-calibration" hidden><h3 class="wb-form-title">校准与滑块</h3><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-clock"></use></svg><span>校准节奏</span></h3><div class="wb-settings-cols wb-pace"><label>五方向校准<select id="personalCalibrationPace"><option value="1">原速（现有用时）</option><option value="1.5">较慢（用时约 ×1.5）</option><option value="2">慢速（用时约 ×2）</option><option value="3">很慢（用时约 ×3）</option></select></label><label>滑块左右标尺<select id="sliderCalibrationPace"><option value="1">原速（现有用时）</option><option value="1.5">较慢（用时约 ×1.5）</option><option value="2">慢速（用时约 ×2）</option><option value="3">很慢（用时约 ×3）</option></select></label></div>
+   <div class="wb-inline wb-rule"><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-range"></use></svg><span>连续滑块控制</span></h3><label class="wb-switch"><input id="gazeSliderEnabled" type="checkbox"><span>启用视线滑块</span></label></div><div class="wb-settings-cols wb-control-faders"><div class="wb-fader"><label for="gazeDwellMs">停留确认</label><output id="gazeDwellValue" for="gazeDwellMs"></output><input id="gazeDwellMs" type="range" min="100" max="800" step="50"></div>
+<div class="wb-fader"><label for="gazeMaxRate">最大调节速度</label><output id="gazeMaxRateValue" for="gazeMaxRate"></output><input id="gazeMaxRate" type="range" min="10" max="80" step="5"></div>
+<div class="wb-fader"><label for="gazeDeadZone">中央停止区</label><output id="gazeDeadZoneValue" for="gazeDeadZone"></output><input id="gazeDeadZone" type="range" min="0.15" max="0.5" step="0.01"></div>
+<div class="wb-fader"><label for="gazeSmoothingMs">信号平滑</label><output id="gazeSmoothingValue" for="gazeSmoothingMs"></output><input id="gazeSmoothingMs" type="range" min="0" max="500" step="20"></div></div>
+   <div class="wb-fixed-gestures wb-settings-cols"><label>恢复打开时原值（固定）<select id="gazeCancelGesture" disabled></select></label><label>保留并关闭（固定）<select id="gazeConfirmGesture" disabled></select></label></div></section><section class="wb-setting-page" data-wb-form="camera" id="wbSettings-camera" aria-labelledby="wbCat-camera" hidden><h3 class="wb-form-title">摄像头辅助</h3><div class="wb-settings-cols wb-camera-guides"><div><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-eye"></use></svg><span>脸部位置提示</span></h3><label class="wb-switch"><input id="faceGuideEnabled" type="checkbox"><span>启用脸部位置提示</span></label><div class="wb-fader"><label for="faceToleranceX">水平偏移容差</label><output id="faceToleranceXValue" for="faceToleranceX"></output><input id="faceToleranceX" type="range" min="5" max="25" step="1"></div>
+<div class="wb-fader"><label for="faceToleranceY">眼睛垂直偏移容差</label><output id="faceToleranceYValue" for="faceToleranceY"></output><input id="faceToleranceY" type="range" min="5" max="25" step="1"></div>
+<div class="wb-fader"><label for="faceMinWidth">脸部最小宽度</label><output id="faceMinWidthValue" for="faceMinWidth"></output><input id="faceMinWidth" type="range" min="15" max="45" step="1"></div>
+<div class="wb-fader"><label for="faceMaxWidth">脸部最大宽度</label><output id="faceMaxWidthValue" for="faceMaxWidth"></output><input id="faceMaxWidth" type="range" min="50" max="90" step="1"></div>
+<div class="wb-fader"><label for="faceMaxHeight">脸部最大高度</label><output id="faceMaxHeightValue" for="faceMaxHeight"></output><input id="faceMaxHeight" type="range" min="55" max="95" step="1"></div></div>
+   <div><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-sun"></use></svg><span>光线提示</span></h3><label class="wb-switch"><input id="lightingWarningEnabled" type="checkbox"><span>启用光线提示</span></label><div class="wb-fader"><label for="darkThreshold">过暗阈值</label><output id="darkThresholdValue" for="darkThreshold"></output><input id="darkThreshold" type="range" min="5" max="100" step="1"></div>
+<div class="wb-fader"><label for="brightThreshold">过亮阈值</label><output id="brightThresholdValue" for="brightThreshold"></output><input id="brightThreshold" type="range" min="130" max="250" step="1"></div>
+   <p class="wb-note">平均亮度参考范围</p><div id="wbBrightness" aria-hidden="true"><i></i><i></i></div><div class="wb-ruler-labels"><span>0</span><span>255</span></div><p class="wb-note">超出范围时给出光线提示。</p></div></div></section></div></div>
+        <div class="wb-footer wb-defaults"><span id="parameterDefaultsInfo" class="wb-recent"></span><button type="button" id="restoreSystemDefaults" class=""><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-reset"></use></svg><span>恢复系统默认</span></button><button type="button" id="restoreParameterDefaults" class=""><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-history"></use></svg><span>恢复共享默认</span></button><button type="button" id="saveParameterDefaults" class="primary"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-save"></use></svg><span>存为共享默认</span></button></div>
       </div>
 
-      <div id="tab-board" class="tab">
-        <div id="boardGrid" class="board-grid"></div>
-        <div id="boardOutput" class="board-output">—</div>
-        <div class="row">
-          <label><input type="checkbox" id="autoScan"> 自动扫描（只需一个「选择」动作）</label>
-          <label>间隔 <input type="number" id="scanInterval" min="500" max="10000" step="250"> 毫秒</label>
-          <label><input type="checkbox" id="speakOut" checked> 朗读</label>
-        </div>
-        <h4>动作 → 操作</h4>
-        <table class="map-table" id="boardMap"></table>
-        <h4>短语（每行一个）</h4>
-        <textarea id="phrases" rows="6"></textarea>
-      </div>
-
-      <div id="tab-music" class="tab">
-        <div class="track-library">
-          <h3>本机曲目（最多 5 首）</h3>
-          <div class="row">
-            <label class="file-btn">添加音频曲目<input id="trackFiles" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac" multiple></label>
-            <button id="openTrackPicker">试用曲目选择弹窗</button>
-            <span id="trackCount" class="muted">尚未添加曲目</span>
+      <div id="tab-test" class="tab wb-details-tab">
+        <div class="wb-heading"><h2>测试与改进</h2><span class="wb-mode">测试准备</span><span class="wb-context" id="wbTestContext"></span></div>
+        <div id="wbTestDisplay" hidden><div class="wb-panel-case wb-results-case">
+          <div id="testResults"></div><div class="wb-result-side"><div id="wbResultDecision"></div><div id="testActions" class="hidden">
+            <button type="button" id="startConfirmationTest" class="primary"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-play"></use></svg><span>开始独立确认测试</span></button><button type="button" id="applyTestImprovement" class="primary hidden"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-check"></use></svg><span>应用改进</span></button><button type="button" id="discardTestImprovement" class=""><span>放弃候选改进</span></button></div></div>
           </div>
-          <p id="currentTrack" class="muted">尚未选择曲目</p>
-          <audio id="trackAudio" controls preload="metadata"></audio>
-          <p class="muted">音频只在本次页面打开期间使用；刷新后请重新添加，不会写入眼动档案。</p>
-        </div>
-        <div class="music-display">
-          <div id="chordNow" class="chord-now">C</div>
-          <div id="beatDots" class="beat-dots"><i></i><i></i><i></i><i></i></div>
-        </div>
-        <div class="row">
-          <button id="musicToggle" class="primary">开始伴奏</button>
-          <label>速度 <input type="range" id="bpm" min="50" max="140"> <span id="bpmValue"></span> BPM</label>
-          <span id="musicVolumeInfo" class="pill muted"></span>
-          <span id="musicEffectInfo" class="pill muted"></span>
-        </div>
-        <div class="row">
-          <label>和弦进行 <input id="chords" size="24"></label>
-        </div>
-        <div class="row">
-          <button id="enableMidi">启用 MIDI 输出</button>
-          <select id="midiSelect" class="hidden"></select>
-          <span id="midiInfo" class="muted">可选：把音符发到 GarageBand / Logic（macOS 需在「音频 MIDI 设置」里启用 IAC 驱动）</span>
-        </div>
-        <p class="hint">所有眼动触发都会对齐到下一个八分音符，所以摄像头的延迟听起来是「落在拍上」而不是「拖拍」。</p>
-        <h4>动作 → 操作</h4>
-        <table class="map-table" id="musicMap"></table>
-      </div>
-
-      <div id="tab-settings" class="tab">
-        <div class="row">
-          <label>用户名称 <input id="profileName" maxlength="20"></label>
-          <button id="exportProfile">导出此用户档案</button>
-          <label class="file-btn">导入档案（作为新用户）<input id="importProfile" type="file" accept="application/json"></label>
-        </div>
-        <div class="row">
-          <button id="resetProfile" class="danger">清空此用户的校准与样本</button>
-          <button id="deleteUser" class="danger">删除此用户</button>
-        </div>
-        <div class="row">
-          <label>计算设备
-            <select id="delegate"><option value="GPU">GPU（默认）</option><option value="CPU">CPU</option></select>
-          </label>
-          <span class="muted">改后需刷新页面</span>
-        </div>
-        <details class="settings-card" open>
-          <summary>档案存储空间</summary>
-          <div class="storage-meter-grid">
-            <div><span>已用空间</span><strong id="storageUsage">正在查询…</strong></div>
-            <div><span>估算剩余</span><strong id="storageRemaining">正在查询…</strong></div>
-            <div><span>浏览器估算配额</span><strong id="storageQuota">正在查询…</strong></div>
-            <div><span>约可再录样本</span><strong id="storageSamplesRemaining">计算中…</strong></div>
-          </div>
-          <p id="storageBackend" class="muted">正在检查档案存储方式…</p>
-          <p class="muted">空间由浏览器按当前网址（含该网址的其他浏览器数据）和磁盘情况动态估算，每 5 秒刷新；剩余样本数按当前用户样本平均大小推算，仅供参考。请定期导出档案备份。</p>
-          <button id="refreshStorage">立即刷新</button>
-        </details>
-        <details class="settings-card" open>
-          <summary>进阶控制识别</summary>
-          <label><input id="gazeDeckUseClosestGuess" type="checkbox"> 允许“未知，最像 XXX”按最像动作执行进阶控制</label>
-          <p class="muted">默认关闭。开启后，仅在「⑦ GazeDeck 进阶控制」中，将拒识结果里的“最像”候选按已绑定动作处理；仍遵守置信度、冷却时间与观察模式规则。此开关按用户保存，不改变模型原始识别结果或已录样本。</p>
-        </details>
-        <details class="settings-card" open>
-          <summary>测试与改进评分</summary>
-          <label><input id="testCountClosestGuess" type="checkbox"> 将“未知，最像实际动作”计为检测成功</label>
-          <p class="muted">默认关闭。仅影响「测试与改进」的成功率及候选样本筛选；实际动作为自然时，“自然”或“未知”始终计为防误触成功。原始识别结果与未知检测次数保持不变。此开关按用户保存，下次开始测试时生效。</p>
-        </details>
-        <details class="settings-card" open>
-          <summary>校准节奏</summary>
-          <div class="row">
-            <label>个性化眼动校准 <select id="personalCalibrationPace">
-              <option value="1">原速（现有用时）</option>
-              <option value="1.5">较慢（用时约 ×1.5）</option>
-              <option value="2">慢速（用时约 ×2）</option>
-              <option value="3">很慢（用时约 ×3）</option>
-            </select></label>
-            <label>视线滑块校准 <select id="sliderCalibrationPace">
-              <option value="1">原速（现有用时）</option>
-              <option value="1.5">较慢（用时约 ×1.5）</option>
-              <option value="2">慢速（用时约 ×2）</option>
-              <option value="3">很慢（用时约 ×3）</option>
-            </select></label>
-          </div>
-          <p class="muted">默认慢速。分别延长开始倒数、注视保持与目标切换间隔；下次开始校准时生效，不改变采样次数、识别参数或已有校准结果。</p>
-        </details>
-        <details class="settings-card" open>
-          <summary>连续滑块控制</summary>
-          <div class="row">
-            <label><input id="gazeSliderEnabled" type="checkbox"> 启用视线滑块</label>
-            <label>保留并关闭（固定） <select id="gazeConfirmGesture" disabled></select></label>
-            <label>恢复打开时原值（固定） <select id="gazeCancelGesture" disabled></select></label>
-          </div>
-          <div class="gaze-settings-grid">
-            <label>停留确认 <input id="gazeDwellMs" type="range" min="100" max="800" step="50"></label><span id="gazeDwellValue"></span>
-            <label>最大调节速度 <input id="gazeMaxRate" type="range" min="10" max="80" step="5"></label><span id="gazeMaxRateValue"></span>
-            <label>中央停止区 <input id="gazeDeadZone" type="range" min="0.15" max="0.5" step="0.01"></label><span id="gazeDeadZoneValue"></span>
-            <label>信号平滑 <input id="gazeSmoothingMs" type="range" min="0" max="500" step="20"></label><span id="gazeSmoothingValue"></span>
-          </div>
-          <p class="muted">所有滑块统一：上看恢复打开时原值、保持弹窗；下看保留当前值并关闭。人脸丢失时暂停调节；Esc 或超时放弃本次调节并关闭。原有确认／取消动作设置不再用于滑块。</p>
-        </details>
-        <details class="settings-card" open>
-          <summary>摄像头画面辅助</summary>
-          <div class="row">
-            <label><input id="faceGuideEnabled" type="checkbox"> 启用脸部位置提示</label>
-            <label><input id="lightingWarningEnabled" type="checkbox"> 启用光线提示</label>
-          </div>
-          <div class="gaze-settings-grid">
-            <label>水平偏移容差 <input id="faceToleranceX" type="range" min="5" max="25" step="1"></label><span id="faceToleranceXValue"></span>
-            <label>眼睛垂直偏移容差 <input id="faceToleranceY" type="range" min="5" max="25" step="1"></label><span id="faceToleranceYValue"></span>
-            <label>脸部最小宽度 <input id="faceMinWidth" type="range" min="15" max="45" step="1"></label><span id="faceMinWidthValue"></span>
-            <label>脸部最大宽度 <input id="faceMaxWidth" type="range" min="50" max="90" step="1"></label><span id="faceMaxWidthValue"></span>
-            <label>脸部最大高度 <input id="faceMaxHeight" type="range" min="55" max="95" step="1"></label><span id="faceMaxHeightValue"></span>
-            <label>过暗阈值 <input id="darkThreshold" type="range" min="5" max="100" step="1"></label><span id="darkThresholdValue"></span>
-            <label>过亮阈值 <input id="brightThreshold" type="range" min="130" max="250" step="1"></label><span id="brightThresholdValue"></span>
-          </div>
-          <p class="muted">位置阈值按画面比例计算；光线阈值是平均亮度（0–255），低于过暗阈值或高于过亮阈值时提醒。仅提供姿势与光线参考，不影响样本或识别结果。</p>
-        </details>
-        <div id="sliders" class="sliders"></div>
-        <div class="row">
-          <button id="restoreParameterDefaults">恢复到共享默认设置</button>
-          <button id="restoreSystemDefaults">恢复到系统默认设置</button>
-          <button id="saveParameterDefaults" class="primary">保存目前数值为共享默认设置</button>
-        </div>
-        <p id="parameterDefaultsInfo" class="muted"></p>
-        <p class="muted">仅作用于校准节奏、连续滑块控制、摄像头画面辅助，以及上方识别与录制参数。共享默认保存在此浏览器中，所有用户均可恢复；新建用户以它作为初始参数，已有用户的当前参数不会被自动覆盖。尚未保存共享默认时，当前用户仍可恢复旧版个人默认；若没有旧版默认，则使用系统初始值。“系统默认”始终使用程序最初的参数，不受手动调节或共享默认影响。不会清空动作样本、校准结果或动作绑定。</p>
-      </div>
-
-      <div id="tab-test" class="tab">
-        <p class="hint">测试过程不会直接修改模型。调优阶段生成候选样本，再用独立确认阶段比较旧模型和候选模型；只有人工点击「应用改进」才会写入训练样本。</p>
-        <div id="testSetup">
-          <h3>选择动作</h3>
-          <div id="testGestureChoices" class="choice-grid"></div>
-          <div class="row">
-            <label>每类次数
-              <select id="testRepeats"><option value="3">快速（3次）</option><option value="5" selected>标准（5次）</option><option value="10">完整（10次）</option></select>
-            </label>
-            <label><input id="testIncludeRest" type="checkbox" checked> 包含「保持自然」负样本</label>
-            <button id="startTuningTest" class="primary">开始调优测试</button>
-          </div>
-        </div>
-
-        <div id="testRunning" class="hidden">
-          <h3 id="testPhaseTitle">调优测试</h3>
-          <div class="test-progress"><div id="testProgressBar"></div></div>
-          <p id="testProgressText"></p>
-          <button id="stopTest" class="danger">停止测试</button>
-        </div>
-
-        <div id="testReview" class="review-card hidden">
-          <h3>请确认本次试验</h3>
-          <p>要求：<b id="testTarget"></b>　模型检测：<b id="testPrediction"></b></p>
-          <p id="testTrialDetail" class="muted"></p>
-          <div class="row">
-            <button id="confirmTrial" class="primary">我已按提示完成</button>
-            <label>实际做的是 <select id="actualGesture"></select></label>
-            <button id="correctTrial">使用纠正标签</button>
-            <button id="invalidateTrial" class="danger">本次作废</button>
-          </div>
-        </div>
-
-        <div id="testResults"></div>
-        <div id="testActions" class="row hidden">
-          <button id="startConfirmationTest" class="primary">开始独立确认测试</button>
-          <button id="applyTestImprovement" class="primary hidden">应用改进</button>
-          <button id="discardTestImprovement">放弃候选改进</button>
-        </div>
-        <div id="testResultActions" class="row hidden">
-          <button id="deleteLatestTestRun" class="danger">删除本轮测试数据</button>
-        </div>
+          <details id="wbDistributionDetails" class="wb-drawer"><summary>按实际动作查看检测分布</summary><div id="wbDistribution"></div></details>
+          <div id="testResultActions" class="wb-footer hidden"><span class="wb-recent">最新一轮结果已保存，刷新后仍可查看。</span>
+            <button type="button" id="wbNewTest" aria-controls="testSetup" aria-expanded="false">设置新一轮测试</button><button type="button" id="deleteLatestTestRun" class="danger"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-trash"></use></svg><span>删除本轮测试数据</span></button></div></div>
+        <div id="testSetup"><div class="wb-panel-case wb-setup-case"><section><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-record"></use></svg><span>选择测试动作</span></h3><div id="testGestureChoices"></div>
+          <label class="wb-switch"><input id="testIncludeRest" type="checkbox" checked><span>包含「保持自然」负样本</span></label><p class="wb-note">自然试次用于检查防误触。</p></section>
+          <section><h3><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-settings"></use></svg><span>试次设置</span></h3><h4>每类次数</h4><select id="testRepeats" aria-label="每类次数" hidden><option value="3">3</option><option value="5" selected>5</option><option value="10">10</option></select>
+            <div class="wb-repeat-keys" role="group" aria-label="每类次数"><button type="button" data-repeat="3" aria-pressed="false"><span>快速</span> · 3</button><button type="button" data-repeat="5" aria-pressed="true"><span>标准</span> · 5</button><button type="button" data-repeat="10" aria-pressed="false"><span>完整</span> · 10</button></div><div class="wb-count-block"><span>本阶段试次</span><svg class="wb-digits" viewBox="0 0 100 50" aria-hidden="true"><g id="wbPlanDigits"></g></svg><span class="wb-sr" id="wbPlanCount"></span><div><b id="wbNumIntent"></b> <span>次指定动作</span> ＋ <b id="wbNumNatural"></b> <span>次自然动作</span></div></div>
+            <p id="lightingVerificationNote" class="wb-note hidden">当前已启用临时光照适配。本轮仅验证原样本的识别表现，不生成或应用候选模板。</p>
+            <button id="startTuningTest" class="primary">开始调优测试</button></section></div>
+           <details class="wb-drawer" id="wbMoreTestGestures" hidden><summary>更多测试动作</summary><div id="wbExtraGestureChoices"></div></details>
+           <div class="wb-footer"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-compare"></use></svg><span class="wb-recent">调优后使用全新试次，独立比较原模型与候选模型。</span></div></div>
+        <div id="testRunning" class="hidden"><h3 id="testPhaseTitle">调优测试</h3><div class="test-progress"><div id="testProgressBar"></div></div><p id="testProgressText"></p><button id="stopTest">停止测试</button></div>
       </div>
     </section>
   </main>

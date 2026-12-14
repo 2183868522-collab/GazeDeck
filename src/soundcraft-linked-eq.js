@@ -1,6 +1,7 @@
 import {GazeSliderController, gazeSignal} from './gaze-slider.js';
 import {eqTarget} from './soundcraft-client.js';
 import {toneTarget} from './soundcraft-presets-client.js';
+import {mountAdjustmentPopup,bindAdjustmentReadout} from './gazemix-adjustment-popup.js';
 
 const finite=value=>typeof value==='number' && Number.isFinite(value);
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -17,24 +18,28 @@ const gain=(original,offset)=>{
   if(Math.abs(value+24)<1e-8)return -24;
   return value;
 };
+const draftRows=session=>session.originals.map(entry=>({before:entry.value, after:gain(entry.value,session.offset)}));
 
 // AB EQ edits a relative common offset as a local draft, then submits one native
 // tone transaction. Only the selected gain (and a newly needed EQ) may change.
 export function mountSoundCraftLinkedEq(root,{client,tones,environment,eyesEnabled,onEnableEyes,onResult,onState,onError,now=()=>performance.now()}) {
   let session=null,generation=0;
   const q=id=>root.querySelector(`#${id}`);
-  root.innerHTML=`<div class="sc-volume-card">
-    <span class="eyebrow">SoundCraft · AB 联动三段 EQ · 相对偏移</span>
-    <h2 id="scLinkedEqTitle"></h2><p id="scLinkedEqOriginal" class="muted"></p>
-    <div class="sc-live-values"><div>共同偏移草稿<strong id="scLinkedEqOffset"></strong></div><div>两轨增益草稿<strong id="scLinkedEqValue" style="font-size:21px;white-space:pre-line"></strong></div></div>
-    <p id="scLinkedEqFrequency" class="muted"></p><p id="scLinkedEqBounds" class="muted"></p>
-    <input id="scLinkedEqRange" type="range" step="any" aria-label="SoundCraft AB EQ 共同偏移草稿" style="width:100%">
-    <p id="scLinkedEqStatus" role="status" aria-live="polite"></p>
-    <button id="scLinkedEqEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
-    <p>左右视线连续调节共同偏移草稿，回中央停止；保持 A/B 原有增益差。上看恢复两轨打开时的原值并保持弹窗；下看一次性应用并关闭。长眨观察／恢复，双眨或 Esc 放弃草稿。</p>
-    <div class="row sc-live-actions"><button id="scLinkedEqLess">共同 −1 dB</button><button id="scLinkedEqMore">共同 +1 dB</button><button id="scLinkedEqRestore">上看 · 恢复两轨原值</button><button id="scLinkedEqKeep" class="primary">下看 · 应用并关闭</button><button id="scLinkedEqObserve">进入观察模式</button><button id="scLinkedEqDiscard">放弃草稿</button></div>
-    <p class="muted">仅改变所选一个频段；频率、Q、其他频段、FX、音量、倍率、循环与播放进度保持。两轨先整体校验再提交；任一轨到达增益边界时共同停止，不会只移动另一轨。尚未添加 EQ 的轨道仅在非零提交时创建 EQ 7-Band；不会自动启用已旁路的 EQ。</p>
-  </div>`;
+  const view=mountAdjustmentPopup(root,{
+    kind:'eq',
+    heading:'<span class="eyebrow">SoundCraft · AB 联动三段 EQ · 共同偏移草稿</span><h2 id="scLinkedEqTitle"></h2>',
+    range:'<input id="scLinkedEqRange" type="range" step="any" aria-label="SoundCraft AB EQ 共同偏移草稿" style="width:100%">',
+    source:'<span id="scLinkedEqOffset" hidden data-i18n-skip></span>',
+    status:`<p id="scLinkedEqOriginal" hidden></p><p id="scLinkedEqFrequency" hidden></p>
+      <p id="scLinkedEqBounds" class="muted"></p>
+      <p id="scLinkedEqStatus" role="status" aria-live="polite"></p>
+      <button id="scLinkedEqEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
+      <p class="muted">保持 A/B 原有增益差、频率与 Q；两轨整体校验后一次性提交。草稿与放弃不发送修改。</p>`,
+    actions:'<button id="scLinkedEqLess">共同 −1 dB</button><button id="scLinkedEqMore">共同 +1 dB</button><button id="scLinkedEqRestore">上看 · 恢复两轨原值</button><button id="scLinkedEqKeep" class="primary">下看 · 应用并关闭</button><button id="scLinkedEqObserve">进入观察模式</button><button id="scLinkedEqDiscard">放弃草稿</button>',
+    railTitle:'共同增益偏移',railHint:'左看降低 · 右看提高 · 回中央停止',
+  });
+  const range=q('scLinkedEqRange');
+  const readout=bindAdjustmentReadout(range,q('scLinkedEqOffset'));
   function report(gesture,message,executed,source='手动控制') {
     onResult?.(gesture,{executed,message,from:'SoundCraft AB 三段 EQ',to:'SoundCraft AB 三段 EQ'},source);
   }
@@ -58,7 +63,7 @@ export function mountSoundCraftLinkedEq(root,{client,tones,environment,eyesEnabl
     if(!eyesEnabled())return '尚未开启本区眼动真实控制，可使用鼠标调节';
     if(!e.camera)return '摄像头未运行，已暂停眼动草稿调节';
     if(!e.baseline)return '静息校准未就绪，已暂停眼动草稿调节';
-    if(e.sliderSettings?.enabled===false)return '视线滑块已关闭，请在⑤设置中启用连续滑块控制';
+    if(e.sliderSettings?.enabled===false)return '视线滑块已关闭，请在②设置中启用连续滑块控制';
     if(!e.calibration)return '请先完成当前环境的滑块左右标尺校准';
     if(e.calibration!==s.calibration || !s.controller)return '滑块校准环境已变化，请关闭后重新打开弹窗';
     return '';
@@ -67,12 +72,27 @@ export function mountSoundCraftLinkedEq(root,{client,tones,environment,eyesEnabl
     const s=session;root.classList.toggle('hidden',!s);if(!s)return;
     q('scLinkedEqTitle').textContent=`Deck AB · ${bands[s.band]}`;
     q('scLinkedEqOriginal').textContent='打开时：'+s.originals.map((entry,i)=>`Deck ${i===0?'A':'B'} → ${entry.name}（ID ${entry.track}） ${db(entry.value)}`).join(' ｜ ');
-    q('scLinkedEqOffset').textContent=db(s.offset);
-    q('scLinkedEqValue').textContent=s.originals.map((entry,i)=>`Deck ${i===0?'A':'B'} ${db(gain(entry.value,s.offset))}`).join('\n');
     q('scLinkedEqFrequency').textContent=s.originals.map((entry,i)=>`Deck ${i===0?'A':'B'} ${entry.frequency} Hz${entry.missing?'（尚未添加 EQ）':''}`).join(' ｜ ')+' · 频率与 Q 保持';
     q('scLinkedEqBounds').textContent=`共同偏移范围 ${db(s.min)} 至 ${db(s.max)}${s.min===s.max?'；两轨已处于相反边界，不能共同移动':''}`;
     const disabled=s.finishing||s.observing||!!s.error;
-    q('scLinkedEqRange').min=s.min;q('scLinkedEqRange').max=s.max;q('scLinkedEqRange').value=s.offset;q('scLinkedEqRange').disabled=disabled||s.min===s.max;
+    range.min=s.min;range.max=s.max;range.value=s.offset;range.disabled=disabled||s.min===s.max;
+    const formatted=`${s.offset>0?'+':''}${Number(s.offset.toFixed(3))} dB`;
+    q('scLinkedEqOffset').textContent=formatted;
+    range.setAttribute('aria-valuetext',`${formatted} · ${draftRows(s).map((row,i)=>`Deck ${i?'B':'A'} ${db(row.after)}`).join(' · ')}`);
+    readout?.sync?.();
+    view.update({
+      scope:'AB',trackNames:s.originals.map(row=>row.name),
+      rows:s.originals.map((entry,i)=>({deck:i?'B':'A',name:entry.name,
+        detail:`${bands[s.band]} · ${entry.frequency} Hz · Q 保持${entry.missing?' · 尚未添加 EQ':''}`,
+        values:[{label:'打开时',value:db(entry.value).replace(' dB',''),unit:'dB',tone:'initial'},
+          {label:'偏移后草稿',value:db(gain(entry.value,s.offset)).replace(' dB',''),unit:'dB',tone:'draft'}]})),
+      ticks:[{position:0,label:db(s.min)},
+        {position:s.max>s.min?-s.min/(s.max-s.min):.5,label:'0'},
+        {position:1,label:db(s.max)}],
+      state:s.error?'error':s.observing?'observing':'draft',
+      railTitle:'共同增益偏移 · 保留 A/B 原有差值',
+      railHint:'左看降低 · 右看提高 · 回中央停止',
+    });
     q('scLinkedEqStatus').textContent=s.status;
     q('scLinkedEqEnableEyes').classList.toggle('hidden',eyesEnabled() || !onEnableEyes);
     q('scLinkedEqEnableEyes').disabled=s.finishing||!!s.error||!client.connected;
@@ -168,6 +188,10 @@ export function mountSoundCraftLinkedEq(root,{client,tones,environment,eyesEnabl
   render();
   return {
     isOpen:()=>!!session,
+    getDraft() {
+      const s=session;
+      return s ? {band:s.band, value:s.offset, min:s.min, max:s.max, rows:draftRows(s)} : null;
+    },
     open(ids,band) {
       if(session)return false;
       if(!Array.isArray(ids)||ids.length!==2||ids.some(id=>!Number.isSafeInteger(id)||id<=0)||ids[0]===ids[1])throw new Error('AB EQ 需要两个明确绑定且不同的真实轨道 ID');

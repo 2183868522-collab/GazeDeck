@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="352 242 976 92" preserveAspectRatio="none">
+  <defs>
+    <filter id="gazemix-contact-soften" x="-8%" y="-25%" width="116%" height="150%">
+      <feGaussianBlur stdDeviation="1" />
+    </filter>
+    <linearGradient id="gazemix-cut-slope" x1="12%" x2="18%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#0d0f11" stop-opacity="1" />
+      <stop offset="30%" stop-color="#191c20" stop-opacity="1" />
+      <stop offset="72%" stop-color="#33383e" stop-opacity="1" />
+      <stop offset="100%" stop-color="#6a7378" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="gazemix-glass-edge" x1="0%" x2="0%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#25282b" stop-opacity=".92" />
+      <stop offset="36%" stop-color="#383d42" stop-opacity=".64" />
+      <stop offset="76%" stop-color="#51585c" stop-opacity=".24" />
+      <stop offset="100%" stop-color="#778186" stop-opacity=".42" />
+    </linearGradient>
+    <pattern id="gazemix-lcd-matrix" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="3" height="3" fill="#ffffff" fill-opacity=".015" />
+    </pattern>
+  </defs>
+  <g>
+    <path d="M394 246H1286Q1295 246 1302 253L1317 268Q1324 275 1324 283V320Q1324 330 1314 330H366Q356 330 356 320V283Q356 275 363 268L378 253Q385 246 394 246Z" fill="none" stroke="#060a0c" stroke-width="6" stroke-opacity=".78" />
+    <path d="M394 246H1286Q1295 246 1302 253L1317 268Q1324 275 1324 283V320Q1324 330 1314 330H366Q356 330 356 320V283Q356 275 363 268L378 253Q385 246 394 246Z" fill="#2d3239" stroke="url(#gazemix-cut-slope)" stroke-width="2.6" stroke-opacity=".76" />
+    <path d="M394 246H1286Q1295 246 1302 253L1317 268Q1324 275 1324 283V320Q1324 330 1314 330H366Q356 330 356 320V283Q356 275 363 268L378 253Q385 246 394 246Z" fill="url(#gazemix-lcd-matrix)" />
+    <path d="M396 248H1284Q1293 248 1300 255L1315 270Q1322 277 1322 285V320Q1322 328 1314 328H366Q358 328 358 320V285Q358 277 365 270L380 255Q387 248 396 248Z" fill="none" stroke="url(#gazemix-glass-edge)" stroke-width="2.3" filter="url(#gazemix-contact-soften)" />
+  </g>
+</svg>

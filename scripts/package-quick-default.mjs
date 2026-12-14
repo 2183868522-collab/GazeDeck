@@ -28,10 +28,12 @@ if (active.model.some(sample => !sourceTemplates.has(JSON.stringify([sample.labe
 
 const sourceIds = new Map();
 const anonymisedId = sourceId => {
-  if (!sourceIds.has(sourceId)) sourceIds.set(sourceId, `builtin-source-${String(sourceIds.size + 1).padStart(2, '0')}`);
+  // Slot 15 was used by the retired first release. Never reuse its ID.
+  const slot = sourceIds.size + (sourceIds.size >= 14 ? 2 : 1);
+  if (!sourceIds.has(sourceId)) sourceIds.set(sourceId, `builtin-source-${String(slot).padStart(2, '0')}`);
   return sourceIds.get(sourceId);
 };
-const datasets = exported.datasets.map((dataset, datasetIndex) => {
+const datasets = exported.datasets.filter(d => d.enabled).map(dataset => {
   const id = anonymisedId(dataset.id);
   const samples = dataset.samples.filter(sample => QUICK_LABELS.includes(dataset.mappings[sample.label]))
     .map((sample, index) => ({
@@ -42,13 +44,16 @@ const datasets = exported.datasets.map((dataset, datasetIndex) => {
       frames: sample.frames,
     }));
   return {
-    id, name: `内置来源 ${String(datasetIndex + 1).padStart(2, '0')}`,
+    id, name: `内置来源 ${id.split('-').at(-1)}`,
     enabled: dataset.enabled, syncedAt: 0, sourceCount: samples.length,
     mappings: Object.fromEntries([...new Set(samples.map(sample => sample.label))].map(label => [label, label])),
     samples,
   };
 });
 
+if (datasets.some(d => !d.samples.length) || active.sourceUserIds.some(id => !sourceIds.has(id))) {
+  throw new Error('请移除空来源并从启用的有效样本重新构建模型');
+}
 const report = active.report;
 const safeReport = {
   status: 'ok', userCount: report.userCount, total: report.total,
@@ -59,12 +64,12 @@ const safeReport = {
     success: report.byLabel?.[label]?.success ?? 0,
   }])),
 };
-const versionId = 'builtin-quick-model-v2';
+const versionId = 'builtin-quick-model-v3';
 const seed = validateQuickState({
   format: QUICK_FORMAT,
   datasets,
   versions: [{
-    id: versionId, name: '内置快捷模型 v2', createdAt: Date.UTC(2026, 10, 11),
+    id: versionId, name: '内置快捷模型 v3', createdAt: Date.UTC(2026, 11, 14),
     settings: active.settings,
     model: active.model.map(({ label, frames, durationMs }) => ({ label, frames, durationMs })),
     report: safeReport,

@@ -1,4 +1,5 @@
 import { GazeSliderController, gazeSignal, normaliseGazePosition } from './gaze-slider.js';
+import { formatPlaybackClock, paintPlaybackNumber, paintPlaybackTicks } from './gazemix-playback-display.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -13,16 +14,58 @@ const LIVE_MIN_STEP = .05;
 export function mountSoundCraftSeek(root, { client, environment, eyesEnabled, onEnableEyes, onResult, onState, onError, onUpdate, now = () => performance.now() }) {
   let session = null, generation = 0;
   const q = id => root.querySelector(`#${id}`);
-  root.innerHTML = `<div class="sc-volume-card">
-    <span class="eyebrow" id="scSeekScope">SoundCraft · 播放控制 · 工程相对定位</span>
-    <h2 id="scSeekTitle">快进／快退</h2><p id="scSeekOriginal" class="muted"></p>
-    <div class="sc-live-values"><div><span id="scSeekValueLabel">预览相对偏移</span><strong id="scSeekOffset"></strong></div><div id="scSeekPositionRow" class="hidden">最近回读位置<strong id="scSeekPosition"></strong></div></div>
-    <input id="scSeekRange" type="range" step="any" aria-label="SoundCraft 快进快退相对偏移" style="width:100%">
-    <p id="scSeekStatus" role="status" aria-live="polite"></p>
-    <button id="scSeekEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
-    <p id="scSeekInstructions"></p>
-    <div class="row sc-live-actions"><button id="scSeekLess">−1 秒</button><button id="scSeekMore">+1 秒</button><button id="scSeekRestore">上看 · 偏移清零</button><button id="scSeekKeep" class="primary">下看 · 执行并关闭</button><button id="scSeekObserve">进入观察模式</button><button id="scSeekDiscard">放弃调节</button></div>
-    <p class="muted" id="scSeekDetail"></p>
+  root.classList.add('playback-popup');
+  root.dataset.playbackKind = 'seek';
+  root.setAttribute('aria-labelledby', 'scSeekTitle');
+  root.setAttribute('aria-describedby', 'scSeekInstructions scSeekDetail');
+  root.innerHTML = `<div class="playback-modal">
+    <div class="sc-volume-card playback-face">
+      <div class="playback-window playback-header">
+        <div class="playback-identity">
+          <span class="eyebrow" id="scSeekScope"></span>
+          <h2 id="scSeekTitle">快进／快退</h2>
+        </div>
+        <div class="playback-target">
+          <span class="playback-deck" id="scSeekDeck"></span>
+          <strong class="playback-track-name" id="scSeekTrackName" data-i18n-skip></strong>
+        </div>
+      </div>
+      <div class="playback-window playback-times">
+        <div class="playback-time">
+          <span id="scSeekOriginalLabel"></span><strong id="scSeekOriginal"></strong>
+        </div>
+        <div class="playback-time playback-time-primary" id="scSeekPositionRow">
+          <span id="scSeekPositionLabel"></span><strong id="scSeekPosition"></strong>
+        </div>
+        <div class="playback-time">
+          <span id="scSeekDurationLabel"></span><strong id="scSeekDuration"></strong>
+        </div>
+      </div>
+      <div class="playback-window playback-rail" id="scSeekRail">
+        <div class="playback-rail-heading"><strong id="scSeekValueLabel"></strong><p id="scSeekInstructions"></p></div>
+        <div class="playback-value-source"><strong id="scSeekOffset"></strong></div>
+        <div class="playback-range-control">
+          <input id="scSeekRange" type="range" step="any" aria-label="SoundCraft 快进快退相对偏移" style="width:100%">
+          <div id="scSeekTicks" class="playback-ticks" aria-hidden="true"></div>
+        </div>
+        <div class="playback-scale">
+          <span id="scSeekMin"></span><span class="playback-zero" id="scSeekZero">0 秒</span><span id="scSeekMax"></span>
+        </div>
+        <div class="playback-rail-status">
+          <p id="scSeekStatus" role="status" aria-live="polite"></p>
+          <p class="muted" id="scSeekDetail"></p>
+        </div>
+        <button type="button" id="scSeekEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
+      </div>
+    </div>
+    <div class="row sc-live-actions playback-actions">
+      <button type="button" id="scSeekLess">−1 秒</button>
+      <button type="button" id="scSeekMore">+1 秒</button>
+      <button type="button" id="scSeekRestore">上看 · 偏移清零</button>
+      <button type="button" id="scSeekKeep" class="primary">下看 · 执行并关闭</button>
+      <button type="button" id="scSeekObserve">进入观察模式</button>
+      <button type="button" id="scSeekDiscard">放弃调节</button>
+    </div>
   </div>`;
 
   function report(gesture, message, executed, source = '手动操作', feedback = true) {
@@ -47,28 +90,45 @@ export function mountSoundCraftSeek(root, { client, environment, eyesEnabled, on
     if (!eyesEnabled()) return '尚未开启本区眼动真实控制；请点击下方「开启本区眼动真实控制」';
     if (!e.camera) return '摄像头未运行或视频流暂不可用，请检查摄像头';
     if (!e.baseline) return '静息校准未就绪，请先完成或选择已有的静息校准环境';
-    if (e.sliderSettings?.enabled === false) return '视线滑块已在⑤设置中关闭，请启用「连续滑块控制」';
+    if (e.sliderSettings?.enabled === false) return '视线滑块已在②设置中关闭，请启用「连续滑块控制」';
     if (!e.calibration) return '当前环境的滑块左右标尺未就绪，请在①校准与录制的第4步完成校准';
     if (e.calibration !== s.calibration || !s.controller) return '滑块校准环境已变化，请关闭后重新打开此弹窗';
     return '';
   }
-  function render() {
-    const s = session; root.classList.toggle('hidden', !s); if (!s) return;
+  function prepareReadouts(s, snapshot) {
+    const track = s.live ? snapshot.tracks.find(item => item.id === s.live.target.track) : null;
+    const source = track && snapshot.sources?.find(item => item.sourceId === track.activeSourceId);
+    root.dataset.playbackScope = s.live?.deck ?? 'AB';
     q('scSeekScope').textContent = s.live ? 'SoundCraft · 播放控制 · 单轨实时定位' : 'SoundCraft · 播放控制 · 工程相对定位';
-    q('scSeekTitle').textContent = `快进／快退 · ${s.live ? 'Deck ' + s.live.deck : '整个工程'}`;
-    q('scSeekOriginal').textContent = `工程：${s.projectName} · 打开时${s.live ? '素材' : '工程'}位置 ${clock(s.openingPosition)} · ${s.live ? '素材' : '工程'}长度 ${s.endPosition.toFixed(1)} 秒`;
+    q('scSeekDeck').textContent = s.live ? s.live.deck : 'A+B';
+    q('scSeekTrackName').textContent = s.live ? (source?.name || track?.name || '') : s.projectName;
+    q('scSeekOriginalLabel').textContent = '打开时位置';
+    paintPlaybackNumber(q('scSeekOriginal'), formatPlaybackClock(s.openingPosition));
+    q('scSeekPositionLabel').textContent = s.live ? '最近回读位置' : '预览相对偏移';
+    q('scSeekDurationLabel').textContent = s.live ? '素材总时长' : '工程总时长';
+    paintPlaybackNumber(q('scSeekDuration'), formatPlaybackClock(s.endPosition));
     q('scSeekValueLabel').textContent = s.live ? '已生效的相对偏移' : '预览相对偏移';
-    q('scSeekOffset').textContent = seconds(s.live ? s.applied : s.offset);
-    q('scSeekPositionRow').classList.toggle('hidden', !s.live);
-    if (s.live) q('scSeekPosition').textContent = `${s.position.toFixed(2)} 秒`;
     q('scSeekInstructions').textContent = s.live
-      ? '先看中央，随后左看实时快退，右看实时快进，回中央停止调节。上看撤回本次偏移，下看保留位置并关闭。长眨切换观察模式，双眨或 Esc 撤回并关闭。'
-      : '左右视线连续调整偏移，回中央停止。上看恢复为 0 秒并保留弹窗，下看执行一次定位并关闭。长眨观察／恢复，双眨或 Esc 放弃。';
+      ? '先看中央，再左右调节；回中央停止。'
+      : '左右视线连续调整偏移，回中央停止。';
     q('scSeekDetail').textContent = s.live
-      ? `以打开时素材位置为基准，可快退 ${(-s.minOffset).toFixed(1)} 秒、快进 ${s.maxOffset.toFixed(1)} 秒；不会预选超过一遍素材的偏移。撤回只抵消调节偏移，保留正常播放时间。`
-      : `以打开时工程位置为基准，可快退 ${(-s.minOffset).toFixed(1)} 秒、快进 ${s.maxOffset.toFixed(1)} 秒。预览不定位；下看时仍按实际播放位置及有效选区执行。`;
+      ? '撤回只抵消调节偏移，保留正常播放时间。双眨或 Esc 撤回并关闭。'
+      : '预览不定位；下看时仍按实际播放位置及有效选区执行。双眨或 Esc 放弃。';
     q('scSeekKeep').textContent = s.live ? '下看 · 保留并关闭' : '下看 · 执行并关闭';
     q('scSeekRestore').textContent = s.live ? '上看 · 撤回偏移' : '上看 · 偏移清零';
+
+    const interval = s.maxOffset - s.minOffset;
+    const percent = offset => interval > 0 ? (offset - s.minOffset) / interval * 100 : 50;
+    q('scSeekRail').style.setProperty('--playback-zero', percent(0) + '%');
+    q('scSeekMin').textContent = s.minOffset === 0 ? '0 秒' : seconds(s.minOffset);
+    q('scSeekMax').textContent = s.maxOffset === 0 ? '0 秒' : seconds(s.maxOffset);
+    q('scSeekZero').hidden = s.minOffset === 0 || s.maxOffset === 0;
+    paintPlaybackTicks(q('scSeekTicks'), s.minOffset, s.maxOffset);
+  }
+  function render() {
+    const s = session; root.classList.toggle('hidden', !s); if (!s) return;
+    q('scSeekOffset').textContent = seconds(s.live ? s.applied : s.offset);
+    paintPlaybackNumber(q('scSeekPosition'), s.live ? formatPlaybackClock(s.position) : seconds(s.offset));
     q('scSeekRange').min = s.minOffset; q('scSeekRange').max = s.maxOffset; q('scSeekRange').value = s.offset;
     q('scSeekRange').disabled = s.finishing || s.observing || !!s.error;
     q('scSeekStatus').textContent = s.status;
@@ -306,6 +366,7 @@ export function mountSoundCraftSeek(root, { client, environment, eyesEnabled, on
       s.controller = e.calibration ? new GazeSliderController(e.calibration, {...settings, minRatePerSec:minRate, maxRatePerSec:maxRate},
         {min:s.minOffset, max:s.maxOffset, initialValue:0}) : null;
       s.status = readinessIssue(s) || (live ? '先看中央，再向左右调节' : '眼动条件已就绪，等待有效人脸视线；只预览偏移，不会自动定位');
+      prepareReadouts(s, snapshot);
       generation++; session = s; render(); onState?.(true, s); q('scSeekRange').focus?.(); return true;
     },
     detach() {

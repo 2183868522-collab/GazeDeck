@@ -1,27 +1,42 @@
 import { GazeSliderController, gazeSignal } from './gaze-slider.js';
+import { bindAdjustmentReadout, mountAdjustmentPopup } from './gazemix-adjustment-popup.js';
 
 const MIN_DB = -144, MAX_DB = 12;
 export const dbToVolumeFader = db => db <= MIN_DB ? 0 : 100 * 10 ** (db / 20);
 export const volumeFaderToDb = value => value <= 0 ? MIN_DB : Math.max(MIN_DB, Math.min(MAX_DB, 20 * Math.log10(value / 100)));
 const rounded = db => Math.round(db * 10) / 10;
 const format = db => `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`;
+const faderMaximum = dbToVolumeFader(MAX_DB);
+const faderTicks = [
+  {position:0, label:'静音 · −144 dB'},
+  {position:dbToVolumeFader(0) / faderMaximum, label:'0 dB'},
+  {position:dbToVolumeFader(6) / faderMaximum, label:'+6 dB'},
+  {position:1, label:'+12 dB'},
+];
 
 // The popup owns a single real track. Fader units are linear gain percentage points;
 // the engine receives dB. 100 points = unity (0 dB), and zero = engine silence.
 export function mountSoundCraftVolume(root, { client, environment, eyesEnabled, onEnableEyes, onResult, onState, onError, now = () => performance.now() }) {
   let session = null, generation = 0;
   const q = id => root.querySelector(`#${id}`);
-  root.innerHTML = `<div class="sc-volume-card">
-    <span class="eyebrow">SoundCraft · 声音与效果 / Volume · 真实音量</span>
-    <h2 id="scLiveTitle"></h2><p id="scLiveOriginal" class="muted"></p>
-    <div class="sc-live-values"><div>目标音量<strong id="scLiveTarget"></strong></div><div>实际回读<strong id="scLiveActual"></strong></div></div>
-    <input id="scLiveRange" type="range" min="0" max="${dbToVolumeFader(MAX_DB)}" step="0.1" aria-label="SoundCraft 连续音量调节">
-    <p id="scLiveStatus" role="status" aria-live="polite"></p>
-    <button id="scLiveEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
-    <p>左右视线连续调节，回中央停止。上看恢复打开时的值并保持弹窗；下看保留并关闭。长眨观察／恢复，双眨或 Esc 放弃本次调节。</p>
-    <div class="row sc-live-actions"><button id="scLiveLess">−1 dB</button><button id="scLiveMore">+1 dB</button><button id="scLiveRestore">上看 · 恢复原值</button><button id="scLiveKeep" class="primary">下看 · 保留并关闭</button><button id="scLiveObserve">观察／恢复</button><button id="scLiveDiscard">放弃调节</button></div>
-    <p class="muted">实际数值经 SoundCraft 回读确认后更新。人脸丢失暂停调节；超时恢复打开时的音量。离开控制页面仅停止调节，保留已生效音量，不改变播放时间。</p>
-  </div>`;
+  const view = mountAdjustmentPopup(root, {
+    kind:'volume',
+    heading:'<span class="eyebrow">SoundCraft · 真实控制 · 实时音量</span><h2 id="scLiveTitle">连续音量</h2>',
+    range:`<input id="scLiveRange" type="range" min="0" max="${faderMaximum}" step="0.1" aria-label="SoundCraft 连续音量调节">`,
+    source:'<span id="scLiveTarget" hidden></span>',
+    railTitle:'音量推子 · 线性增益',
+    railHint:'左看降低 · 右看提高 · 回中央停止',
+    status:`<p id="scLiveStatus" role="status" aria-live="polite"></p>
+      <button type="button" id="scLiveEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
+      <p class="muted" id="scLiveNotes">双眨或 Esc 放弃本次调节。人脸丢失暂停调节；超时恢复打开时的音量。离开控制页面仅停止调节，保留已生效音量，不改变播放时间。</p>
+      <span id="scLiveOriginal" hidden></span><span id="scLiveActual" hidden></span>`,
+    actions:`<button type="button" id="scLiveLess">−1 dB</button><button type="button" id="scLiveMore">+1 dB</button>
+      <button type="button" id="scLiveRestore">上看 · 恢复原值</button><button type="button" id="scLiveKeep" class="primary">下看 · 保留并关闭</button>
+      <button type="button" id="scLiveObserve">进入观察模式</button><button type="button" id="scLiveDiscard">放弃调节</button>`,
+  });
+  root.setAttribute('aria-labelledby', 'scLiveTitle');
+  root.setAttribute('aria-describedby', 'scLiveNotes');
+  bindAdjustmentReadout(q('scLiveRange'), q('scLiveTarget'));
   function report(gesture, message, executed, source = '手动操作', feedback = true) {
     onResult?.(gesture, { executed, feedback, message, from: 'SoundCraft 音量滑块', to: 'SoundCraft 音量滑块' }, source);
   }
@@ -31,14 +46,13 @@ export function mountSoundCraftVolume(root, { client, environment, eyesEnabled, 
     if (!eyesEnabled()) return '尚未开启本区眼动真实控制；请点击下方「开启本区眼动真实控制」';
     if (!e.camera) return '摄像头未运行或视频流暂不可用，请在①校准与录制中检查摄像头';
     if (!e.baseline) return '静息校准未就绪，请先完成或选择已有的静息校准环境';
-    if (e.sliderSettings?.enabled === false) return '视线滑块已在⑤设置中关闭，请启用「连续滑块控制」';
+    if (e.sliderSettings?.enabled === false) return '视线滑块已在②设置中关闭，请启用「连续滑块控制」';
     if (!e.calibration) return '当前环境的滑块左右标尺未就绪；请在①校准与录制的第4步录制或选择对应校准环境，无需删除动作样本';
     if (e.calibration !== s.calibration || !s.controller) return '滑块校准环境已变化，请关闭后重新打开此弹窗';
     return '';
   }
   function render() {
     const s = session; root.classList.toggle('hidden', !s); if (!s) return;
-    q('scLiveTitle').textContent = `「${s.trackName}」连续音量`;
     q('scLiveOriginal').textContent = `固定目标 ID ${s.trackId} · 打开时 ${format(s.original)}`;
     q('scLiveTarget').textContent = format(s.target);
     q('scLiveActual').textContent = `${format(s.confirmed)}${s.error ? '（上次读数）' : ''}`;
@@ -52,6 +66,17 @@ export function mountSoundCraftVolume(root, { client, environment, eyesEnabled, 
     q('scLiveDiscard').disabled = s.finishing;
     q('scLiveObserve').disabled = s.finishing || !!s.error;
     q('scLiveObserve').textContent = s.observing ? '恢复调节' : '进入观察模式';
+    view.update({
+      scope:s.scope,
+      trackNames:[s.sourceName || s.trackName],
+      rows:[{deck:s.scope,values:[
+        {label:'打开时音量', value:s.original, unit:'dB', signed:s.original > 0, tone:'initial'},
+        {label:'目标音量', value:s.target, unit:'dB', signed:s.target > 0, tone:'draft'},
+        {label:s.error ? '上次回读' : '实际回读', value:s.confirmed, unit:'dB', signed:s.confirmed > 0, tone:'actual'},
+      ]}],
+      ticks:faderTicks,
+      state:s.error ? 'error' : s.observing ? 'observing' : 'live',
+    });
   }
   function pause(s, message) {
     s.controller?.pause(s.lastFeatureTime); s.stream.dropPending(); s.zone = 'center';
@@ -163,18 +188,20 @@ export function mountSoundCraftVolume(root, { client, environment, eyesEnabled, 
   render();
   return {
     isOpen: () => !!session,
-    open(trackId) {
+    open(trackId, deck = null) {
       if (session) return false;
       const track = client.snapshot?.tracks.find(item => item.id === trackId);
       if (!client.connected || !track) throw new Error('请先连接并选择有效的 SoundCraft 轨道');
+      const source = client.snapshot.sources?.find(item => item.sourceId === track.activeSourceId);
+      const scope = deck === 'A' || deck === 'B' ? deck : null;
       const e = environment();
-      const s = { trackId, trackName: track.name, projectKey: client.snapshot.projectKey, original: track.volumeDb,
+      const s = { trackId, trackName: track.name, sourceName: source?.name, scope, projectKey: client.snapshot.projectKey, original: track.volumeDb,
         target: track.volumeDb, confirmed: track.volumeDb, calibration: e.calibration, lastFace: -Infinity,
         lastFeatureTime: null, openedAt: now(), zone: 'center', observing: false, finishing: false, error: null, sources: new Map(),
         wrote: false, lastWritten: track.volumeDb,
         status: '左右眼动需开启本区眼动控制并完成当前环境左右标尺校准；也可用鼠标试用。' };
       s.controller = e.calibration ? new GazeSliderController(e.calibration, e.sliderSettings,
-        {min: 0, max: dbToVolumeFader(MAX_DB), initialValue: dbToVolumeFader(track.volumeDb)}) : null;
+        {min: 0, max: faderMaximum, initialValue: dbToVolumeFader(track.volumeDb)}) : null;
       s.status = readinessIssue(s) || '眼动条件已就绪，等待有效人脸视线；回中央停止调节';
       s.stream = client.createVolumeStream(trackId, {intervalMs:150,
         onConfirmed(snapshot, meta) {

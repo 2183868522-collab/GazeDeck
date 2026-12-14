@@ -1,3 +1,12 @@
+# GazeDeck 0.4.4 release checks
+
+- Built the Windows x64 desktop installer and the full browser ZIP using pinned local dependencies. Both use the same web payload and compatible SoundCraft control build.
+- Checked first-run model loading, previous factory version migration, preservation of an active custom model and filtering of withdrawn data. The current seed has 15 nonempty sources, 846 valid samples and 168 templates for seven classes.
+- Started the ZIP's own embedded Python service from an extracted copy with isolated app data. The page, model and local demo selection endpoint loaded. Compared packaged frontend files to release sources. The web entry page adds a local project launcher before the shared app module.
+- New live camera trials, speaker output and a full UI regression run were outside these packaging checks. The older report below documents the earlier web prototype.
+
+## Historical report
+
 # Release verification — 2026-11-11
 
 This report separates this release's checks from earlier development evidence and author-reported study results. No camera recording, new user study or listening test was performed for packaging.

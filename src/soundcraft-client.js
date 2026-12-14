@@ -173,8 +173,8 @@ export class SoundCraftClient {
     }
   }
 
-  play() { return this._command('PLAY', {}, snapshot => snapshot.playing === true); }
-  pause() { return this._command('PAUSE', {}, snapshot => snapshot.playing === false); }
+  play(preflight) { return this._command('PLAY', {}, snapshot => snapshot.playing === true, preflight); }
+  pause(preflight) { return this._command('PAUSE', {}, snapshot => snapshot.playing === false, preflight); }
 
   _audioResetParams(snapshot, bindings) {
     const deckA = Number(bindings?.A), deckB = Number(bindings?.B);
@@ -452,10 +452,14 @@ export class SoundCraftClient {
     return stream;
   }
 
-  async _command(action, params, confirmed) {
+  async _command(action, params, confirmed, preflight) {
     this._requireConnected();
     return this._run(async context => {
-      await this._refreshBound(context);
+      // A toggle just refreshed the bound project to choose Play or Pause.
+      // Use that same frame only within this command, never an older poll.
+      if (!preflight || preflight !== this.snapshot || preflight.projectKey !== this._binding) {
+        await this._refreshBound(context);
+      }
       if (action === 'SET_VOLUME' && !this.snapshot.tracks.some(track => track.id === params.track)) {
         throw fail('invalid_track', '目标轨道已不可用，请重新连接');
       }
@@ -562,13 +566,16 @@ export class SoundCraftClient {
 
   async _readSnapshot(context) {
     const sessionReply = await this._request('/api/soundcraft/session?detail=full', {}, context);
-    const statusReply = await this._request('/api/soundcraft/status', {}, context);
-    const session = sessionReply.result, status = statusReply.result;
+    const session = sessionReply.result;
+    const status = session?.gazedeck?.status ?? (await this._request('/api/soundcraft/status', {}, context)).result;
     if (!session || !status || typeof session.name !== 'string' || !Array.isArray(session.tracks)
       || !finite(session.sample_rate) || session.sample_rate <= 0
       || typeof status.playing !== 'boolean' || !finite(session.transport?.position) || session.transport.position < 0) {
       throw fail('invalid_reply', 'SoundCraft 返回的工程或播放状态无效', context.mutationAccepted);
     }
+    const loadedSources = new Set(Array.isArray(session.sources)
+      ? session.sources.filter(source => source?.loaded === true && Number.isSafeInteger(source.id)).map(source => source.id)
+      : []);
     const tracks = session.tracks.map(track => {
       if (!track || !Number.isInteger(track.id) || track.id <= 0 || typeof track.name !== 'string' || !finite(track.volume_db)) {
         throw fail('invalid_reply', 'SoundCraft 返回的轨道信息无效', context.mutationAccepted);
@@ -578,16 +585,20 @@ export class SoundCraftClient {
         ? track.clips[0].source : null;
       // Native Deck seek stops at the end of the last audio clip on this track.
       // Expose the same endpoint so the UI can size its slider to the material.
-      const clipEnds = Array.isArray(track.clips) ? track.clips.map(clip =>
-        Number.isSafeInteger(clip?.start) && clip.start >= 0
-        && Number.isSafeInteger(clip?.length) && clip.length > 0
-        && Number.isSafeInteger(clip.start + clip.length)
-          ? clip.start + clip.length : null) : [];
-      const seekEndSamples = clipEnds.filter(Number.isSafeInteger)
-        .reduce((end, clipEnd) => Math.max(end, clipEnd), 0);
+      let seekEndSamples = 0;
+      const playbackRanges = [];
+      for (const clip of Array.isArray(track.clips) ? track.clips : []) {
+        if (!Number.isSafeInteger(clip?.start) || clip.start < 0
+          || !Number.isSafeInteger(clip.length) || clip.length <= 0
+          || !Number.isSafeInteger(clip.start + clip.length)) continue;
+        const end = clip.start + clip.length;
+        seekEndSamples = Math.max(seekEndSamples, end);
+        // A moving cursor in a gap, offline clip or muted clip cannot confirm playback.
+        if (!clip.muted && loadedSources.has(clip.source)) playbackRanges.push({ start: clip.start, end });
+      }
       const seekEndSeconds = seekEndSamples > 0 ? seekEndSamples / session.sample_rate : null;
       return { id: track.id, name: track.name, volumeDb: track.volume_db, muted: track.mute === true,
-        activeSourceId, seekEndSeconds, ...eqTrackSnapshot(track) };
+        activeSourceId, seekEndSeconds, playbackRanges, ...eqTrackSnapshot(track) };
     });
     const ids = tracks.map(track => track.id).sort((a, b) => a - b);
     if (new Set(ids).size !== ids.length) throw fail('invalid_reply', 'SoundCraft 返回了重复轨道编号', context.mutationAccepted);
@@ -601,12 +612,15 @@ export class SoundCraftClient {
         || !Number.isSafeInteger(source.frames) || source.frames <= 0) continue;
       sourceIds.add(source.id);
       sources.push({id:`project:${source.id}`, sourceId:source.id, name:source.name, path:source.path,
-        durationSeconds:source.frames / session.sample_rate});
+        frames:source.frames, durationSeconds:source.frames / session.sample_rate,
+        ...(Number.isFinite(source.bpm) && source.bpm > 0 ? {bpm:source.bpm,bpmOrigin:'tag'} : {}),
+        ...(typeof source.key === 'string' && source.key.trim() ? {key:source.key,keyOrigin:'tag'} : {})});
     }
     const lengthSamples = Number.isSafeInteger(session.length_samples) && session.length_samples >= 0 ? session.length_samples : null;
     return {
       projectName: session.name, projectPath,
       projectKey: JSON.stringify([projectPath, session.name, ids]),
+      deckFrame: session.gazedeck?.decks ?? null,
       playbackRateEpoch: typeof session.playback_rates?.epoch === 'string' && session.playback_rates.epoch.length > 0
         && session.playback_rates.epoch.length <= 256 ? session.playback_rates.epoch : null,
       tracks, sources, playing: status.playing, positionSeconds: session.transport.position / session.sample_rate,
@@ -614,6 +628,7 @@ export class SoundCraftClient {
       lengthSamples, durationSeconds: lengthSamples === null ? null : lengthSamples / session.sample_rate,
       sourcePositions: sourcePositions(session,status,lengthSamples),
       ...tempoSnapshot(session.tempo),
+      audioReady: status.audio_ready === true,
       audioDevice: typeof status.audio_device === 'string' ? status.audio_device : '',
     };
   }

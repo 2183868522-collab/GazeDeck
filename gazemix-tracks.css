@@ -1,0 +1,247 @@
+/* Track management uses the same native LCD artwork as the main mixer.
+   Navigation and audio state remain owned by gazedeck-ui / soundcraft-*.
+   The narrow layout keeps the existing flowing cards and controls. */
+@font-face {
+  font-family:"Barlow Semi Condensed";font-style:normal;font-weight:600;font-display:swap;
+  src:url("./assets/gazemix/fonts/barlow-semi-condensed-600.woff2") format("woff2");
+}
+@font-face {
+  font-family:"Barlow Semi Condensed";font-style:normal;font-weight:700;font-display:swap;
+  src:url("./assets/gazemix/fonts/barlow-semi-condensed-700.woff2") format("woff2");
+}
+
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-instrument-host { display:none; }
+
+@media (min-width:761px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix #deckScreen[data-tracks-lcd=true] {
+    position:relative;isolation:isolate;container-type:size;
+    display:grid;place-items:stretch;overflow:hidden;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit.deck-tracks-lcd {
+    --mix-latin:"Barlow Semi Condensed","PingFang SC","Microsoft YaHei",sans-serif;
+    position:relative;z-index:1;display:grid;grid-template-rows:minmax(0,1fr) auto;
+    gap:8px;width:100%;height:100%;max-width:100%;max-height:100%;
+    min-width:0;min-height:0;margin:0;padding:0;aspect-ratio:auto;container-type:normal;
+    background:none;border:0;border-radius:0;box-shadow:none;overflow:visible;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd::before,
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd > :is(.deck-center,.deck-controls,.deck-region,.mix-frame-svg) {
+    display:none;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix #deckScreen[data-tracks-lcd=true] > .mix-spectrum-backdrop {
+    display:block;position:absolute;inset:0;width:100%;height:100%;z-index:0;
+    pointer-events:none;overflow:hidden;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-instrument-host {
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+    place-items:stretch;min-width:0;min-height:0;width:100%;height:100%;overflow:visible;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board {
+    /* Older page rules force SVG height:auto. Keep this replaced element in the
+       allocated grid row; preserveAspectRatio="xMidYMid meet" fits its drawing. */
+    display:block;grid-area:1 / 1;align-self:stretch;justify-self:stretch;
+    width:100%;height:100% !important;min-width:0;min-height:0;
+    max-width:100%;max-height:100% !important;overflow:visible;
+    --lcd-face:#2d3239;--lcd-well:#2d3239;
+    --lcd-well-a:#323840;--lcd-well-b:#312d38;
+    --lcd-wave-well-a:#23282e;--lcd-wave-well-b:#231f29;
+    --lcd-ruler-bg:#282e35;--lcd-title:#f2f2ec;
+    --lcd-title-a:#f2f2ec;--lcd-title-b:#f2f2ec;
+    --lcd-ink-a:#a8cbe3;--lcd-ink-b:#e9dafb;
+    --lcd-print:#c5cace;--lcd-print-a:#c5cace;--lcd-print-b:#d6bcef;
+    --lcd-lane-a:#a8cbe3;--lcd-lane-b:#e9dafb;
+    --lcd-reverse:#182129;--lcd-reverse-a:#182129;--lcd-reverse-b:#251e2f;
+    --lcd-badge-well-a:#3d5364;--lcd-badge-well-b:#443c4f;
+    --lcd-division:#39444c;--lcd-division-a:#39444c;--lcd-division-b:#4d4657;
+    --lcd-rim:#5b6570;--lcd-lip:#cedbe4;--lcd-shadow:#060d0f;
+    --mix-selection:#f1f3f2;--gaze-glow:#f1f3f2;--gaze-core:#ffffff;--gaze-ink:#182129;
+    --case-top:#7298b5;--case-mid:#6a90ad;--case-bot:#4f7793;
+    --deck-lane-bg:transparent;color:#f2f2ec;
+    font-family:var(--mix-latin);font-size:14px;line-height:1.3;
+    font-variant-numeric:tabular-nums;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board,
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board * { box-sizing:border-box; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board text {
+    font-family:var(--mix-latin);font-variant-numeric:tabular-nums;
+  }
+
+  /* Only the four inner operation keys remain on this subpage. The original
+     hit surface is transparent; the conformal inset artwork carries the state. */
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav] {
+    --key-ink:#f2f2ec;--key-well:#4d718b;--key-stroke:#304b60;--key-led:#c19f69;
+    outline:none;user-select:none;-webkit-tap-highlight-color:transparent;opacity:1;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav][aria-disabled] > [data-gazemix-part=surface] {
+    pointer-events:all;fill:transparent;stroke:none;filter:none;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav] > :not([data-gazemix-part=surface]) {
+    pointer-events:none;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav][aria-disabled=false] { cursor:pointer; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav] text { fill:var(--key-ink); }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav] > g:not(.mix-key-art) { stroke:var(--key-ink); }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-target-key {
+    fill:var(--key-well);stroke:var(--key-stroke);stroke-width:1.25;
+    transition:fill 140ms ease-out,stroke 140ms ease-out,stroke-width 140ms ease-out;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-key-cap {
+    fill:none;stroke:var(--gaze-core);stroke-width:1.6;opacity:0;
+    transition:opacity 120ms ease-out;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board :is(.mix-lane-pip-a,.mix-lane-pip-b) { display:none; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-key-led { fill:var(--key-led);opacity:.55; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav][aria-disabled=false]:is(:hover,:focus-visible) {
+    --key-ink:#f2f2ec;--key-well:#3b596f;--key-stroke:var(--mix-selection);--key-led:var(--mix-selection);
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav][aria-disabled=false]:is(:hover,:focus-visible) .mix-key-cap {
+    opacity:.7;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav][aria-disabled=false]:focus-visible .mix-target-key {
+    stroke-width:2.4;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav][aria-disabled=false]:active {
+    --key-well:#3b596f;--key-stroke:#f2f2ec;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav][aria-disabled=false][data-gaze-near] {
+    --key-ink:#ffffff;--key-well:#35576f;--key-stroke:var(--gaze-glow);--key-led:var(--gaze-glow);
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav][aria-disabled=false][data-eye-preview] {
+    --key-ink:var(--gaze-ink);--key-well:#a2afb9;--key-stroke:var(--gaze-core);--key-led:#182129;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav][aria-disabled=false][data-eye-preview] .mix-key-cap {
+    opacity:.88;filter:drop-shadow(0 0 3px var(--gaze-glow));
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-mix-nav][aria-disabled=true] {
+    --key-ink:#c5cace;--key-well:#425d70;--key-stroke:#536470;--key-led:#748592;
+    cursor:default;opacity:.6;
+  }
+
+  /* A single-track page leaves the other lane readable as a monitor. AB restores
+     both lanes to the same opacity; the scope selection is supplied by the view. */
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-track-field].is-monitor { opacity:.83; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-tracks-wave-lane.is-monitor { opacity:.75; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board [data-track-field].is-stale,
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-tracks-wave-lane.is-stale { opacity:.64; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-case { stroke-width:1.6; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-case-grain { opacity:.06; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-face-grain { opacity:.09; }
+
+  /* The waveform modules paint real envelopes into the two SVG apertures. */
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-svg-wave {
+    --deck-lane-color:var(--lcd-ink-a);--deck-lane-bg:transparent;
+    width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;color:var(--deck-lane-color);
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-svg-wave[data-mix-wave=B] { --deck-lane-color:var(--lcd-ink-b); }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-svg-wave .sc-waveform { width:100%;height:100%;min-height:0; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-svg-wave .sc-waveform-svg {
+    display:block;width:100%;height:100% !important;min-height:0;border-radius:0 !important;background:transparent !important;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-svg-wave :is(.sc-waveform-summary,.sc-waveform-position) { display:none !important; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .mix-svg-wave .sc-waveform-unavailable {
+    padding:8px;margin:0;color:var(--lcd-print);font-size:13px;line-height:1.3;text-align:center;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board .sc-waveform-svg text { fill:var(--lcd-print); }
+
+  /* Closed utility controls occupy one short row. Opening the library stays
+     inside this viewport and gives up display space instead of moving the footer. */
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-tools {
+    width:100%;min-width:0;min-height:0;max-height:clamp(40px,22cqh,180px);
+    padding:0 8px;overflow:auto;scrollbar-width:thin;scrollbar-color:#596b77 #1c242a;
+    font-size:12px;line-height:1.4;color:var(--muted);
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-tools > .row { align-items:center;justify-content:center;gap:8px;margin:0; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-tools p { margin:4px 0;font-size:12px;line-height:1.4; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-tools button { font-size:12px;padding:5px 10px; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-details { max-width:100%;min-width:0;font-size:12px; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-details > summary {
+    width:fit-content;max-width:100%;margin:0 auto;padding:5px 12px;border:1px solid #495b5e;
+    border-radius:6px;cursor:pointer;color:#cbd9d1;background:#202d31;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-details > summary:is(:hover,:focus-visible) { border-color:var(--accent); }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-details[open] > summary { margin-bottom:6px; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-details .deck-library { margin:0;padding:0 0 0 24px; }
+}
+
+@media (min-width:761px) and (prefers-reduced-motion:reduce) {
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-tracks-lcd .mix-tracks-board :is(.mix-target-key,.mix-key-cap) { transition:none; }
+}
+
+/* The compact track page uses the original command buttons and live cards.
+   SVGBlocks may still decorate those buttons after render; never let that
+   legacy full-size chassis or sector artwork participate in this layout. */
+@media (max-width:760px) {
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] {
+    position:relative;display:flex;flex-direction:column;gap:12px;
+    width:100%;height:auto;min-width:0;min-height:0;max-height:none;
+    margin:0;padding:0;aspect-ratio:auto;container-type:normal;
+    border:0;border-radius:0;background:none !important;box-shadow:none;overflow:visible;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks]::before,
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] :is(.mix-frame-svg,.mix-zone-svg,.deck-action-icon),
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-controls svg {
+    display:none !important;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] > .deck-center {
+    position:static !important;inset:auto;transform:none;grid-area:auto;
+    order:1;display:flex;flex-direction:column;gap:10px;
+    width:100%;height:auto;min-width:0;min-height:0;max-width:100%;max-height:none;
+    padding:12px;border:1px solid #485b60;border-radius:12px;background:#172126;overflow:visible;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-page-content {
+    position:static;flex:initial;width:100%;height:auto;min-width:0;min-height:0;
+    max-height:none;padding:0;overflow:visible;text-align:left;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-status-line {
+    flex-wrap:wrap;gap:6px;font-size:12px;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-page-content h2 {
+    margin:0 0 12px;font-size:21px;line-height:1.25;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-page-content p {
+    margin:7px 0;font-size:13px;line-height:1.45;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] > .deck-controls {
+    position:static !important;inset:auto;transform:none;grid-area:auto;order:0;
+    display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;
+    gap:8px;width:100%;height:auto;min-width:0;min-height:0;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-controls .deck-direction {
+    position:static !important;inset:auto !important;transform:none !important;grid-area:auto !important;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+    width:100% !important;height:auto !important;min-width:0;min-height:58px;max-width:none;
+    margin:0;padding:10px 12px;border:1px solid #647783 !important;border-radius:8px;
+    background:#39444c !important;background-image:none !important;box-shadow:none;
+    color:var(--text);font-size:14px;line-height:1.3;text-align:center;
+    white-space:normal;word-break:normal;overflow-wrap:break-word;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-controls .deck-direction > span {
+    display:block;max-width:100%;font-size:inherit;line-height:inherit;
+    white-space:normal;word-break:normal;overflow-wrap:break-word;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-controls .deck-direction:not(:disabled):is(:hover,:focus-visible) {
+    border-color:#f1f3f2 !important;background:#344a50 !important;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-controls .deck-direction:disabled { opacity:.55; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-real-waveform-pair {
+    display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-real-waveform-pair > article {
+    display:block;min-width:0;padding:10px;border:1px solid #536470;border-radius:9px;
+    background:var(--deck-lane-bg,#1b2930);text-align:left;font-size:13px;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-real-waveform-pair .deck-card p { display:block; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-home-track-title {
+    display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 8px;min-width:0;font-size:16px;line-height:1.35;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-home-track-title > strong {
+    min-width:0;white-space:normal;overflow-wrap:anywhere;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .sc-waveform-svg {
+    display:block;width:100% !important;height:70px !important;min-height:0;max-height:none;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-library {
+    margin:8px 0;padding-left:22px;font-size:13px;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-orbit[data-advanced-page=tracks] .deck-library li { min-width:0;overflow-wrap:anywhere; }
+}

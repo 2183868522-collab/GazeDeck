@@ -113,6 +113,13 @@ textarea { width: 100%; }
   border: 1px solid rgba(251,191,36,.8); border-radius: 8px; background: rgba(15,23,42,.82); color: #fde68a; font-weight: 700; pointer-events: none; }
 .prompt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
   font-size: clamp(28px, 6vw, 56px); font-weight: 700; color: #fff; background: rgba(0,0,0,.45); padding: 16px; }
+.capture-gesture-hint {
+  position: absolute; top: 69%; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: min(88%, 640px); margin: 0; padding: 7px 14px;
+  color: #e3efea; background: rgba(12, 28, 30, .92); border: 1px solid #4c6968; border-radius: 7px;
+  font-size: clamp(15px, 1.65vw, 20px); line-height: 1.45; text-align: center; text-wrap: pretty; pointer-events: none;
+}
+.capture-gesture-hint:empty, .prompt.hidden + .capture-gesture-hint { display: none; }
 .flash { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 32px; font-weight: 700; color: #fff;
   text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity .6s; pointer-events: none; }
 .flash.show { opacity: 1; transition: none; }
@@ -143,21 +150,6 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: left; }
 .gesture-table td:last-child { text-align: right; white-space: nowrap; }
 .gesture-table td:last-child button { margin-left: 4px; padding: 3px 8px; }
-.confusion td, .confusion th { text-align: center; }
-.confusion td.diag { font-weight: 700; color: var(--ok); }
-.confusion td.off { color: var(--danger); }
-.big-num { font-size: 32px; font-weight: 700; }
-
-.board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 8px 0; }
-.board-grid div { border: 2px solid var(--line); border-radius: 10px; padding: 18px 8px; text-align: center; font-size: 20px; }
-.board-grid div.hl { border-color: var(--accent); background: var(--hl); }
-.board-output { font-size: 28px; font-weight: 700; text-align: center; padding: 10px; border-radius: 8px; background: var(--bg); }
-
-.music-display { display: flex; align-items: center; gap: 24px; margin: 8px 0; }
-.chord-now { font-size: 64px; font-weight: 800; min-width: 140px; text-align: center; }
-.beat-dots { display: flex; gap: 10px; }
-.beat-dots i { width: 22px; height: 22px; border-radius: 50%; background: var(--line); }
-.beat-dots i.on { background: var(--accent); }
 
 .sliders { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: 14px; }
 .sliders .help { grid-column: 1 / -1; color: var(--muted); font-size: 12px; margin-top: -4px; }
@@ -238,6 +230,10 @@ body.quick-workspace main > .right { width: 100%; }
 
 .gaze-calibration-card, .settings-card { margin-top: 18px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .gaze-calibration-card h3 { margin-top: 0; }
+.lighting-adaptation-card .row { flex-wrap: wrap; }
+.lighting-adaptation-card p { overflow-wrap: anywhere; }
+#lightingAdaptationStatus { font-weight: 600; }
+.lighting-adaptation-card[data-adapted="true"] #lightingAdaptationStatus { color: #147568; }
 .settings-card summary { cursor: pointer; font-weight: 700; }
 .storage-meter-grid { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 10px; margin: 12px 0 8px; }
 .storage-meter-grid > div { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
@@ -272,10 +268,6 @@ body.quick-workspace main > .right { width: 100%; }
   list-style: none; border: 1px solid var(--line); border-radius: 8px; }
 .gaze-track-list li { padding: 7px 10px; border-radius: 6px; overflow-wrap: anywhere; }
 .gaze-track-list li.active { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
-.track-library { margin-bottom: 18px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
-.track-library h3 { margin: 0 0 10px; }
-.track-library audio { display: block; width: min(100%, 560px); margin-top: 8px; }
-.track-library p:last-child { margin-bottom: 0; }
 .gaze-slider-state { margin: 10px 0 2px; text-align: center; font-size: 20px; font-weight: 700; }
 .gaze-slider-buttons { display: flex; justify-content: center; gap: 10px; margin-top: 12px; }
 body.gaze-slider-mode .stage { filter: brightness(.72); }
@@ -333,22 +325,8 @@ body.capture-gaze-calibrating .stage { inset: 0; left: 0; top: 0; width: 100vw; 
 body.capture-gaze-calibrating .stage video,
 body.capture-gaze-calibrating .stage canvas { object-fit: cover; }
 
-/* A review is not part of the capture window, so controls may appear; the stage itself does not move. */
-body.capture-review main > .right { display: block; position: fixed; z-index: 115; top: 50%; right: 18px;
-  width: min(360px, calc(100vw - 36px)); padding: 0; transform: translateY(-50%); border: 0; background: transparent; }
-body.capture-review .right > .tabs,
-body.capture-review .right > .tab:not(#tab-test),
-body.capture-review #tab-test > :not(#testReview) { display: none !important; }
-body.capture-review #tab-test { display: block; }
-body.capture-review #testReview { display: block; max-height: calc(100vh - 110px); overflow: auto; margin: 0;
-  background: color-mix(in srgb, var(--accent-soft) 96%, var(--panel)); box-shadow: 0 12px 36px rgba(15, 23, 42, .2); }
-body.capture-review #testReview .row { align-items: stretch; }
-
-@media (max-width: 1500px) {
-  body.capture-review main > .right { top: auto; right: auto; bottom: 12px; left: 50%;
-    width: min(720px, calc(100vw - 32px)); transform: translateX(-50%); }
-  body.capture-review #testReview { max-height: 42vh; }
-}
+/* The native review dialog keeps focus above the centred capture workspace. */
+body.capture-review #testReview[open] { display: block; }
 
 @media (max-width: 680px) {
   .storage-meter-grid { grid-template-columns: repeat(2, minmax(120px, 1fr)); }

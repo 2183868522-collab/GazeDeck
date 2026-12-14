@@ -1,43 +1,41 @@
-# SoundCraft integration setup
+# SoundCraft integration for GazeDeck 0.4.4
 
-The browser demonstration and webcam recognition work without SoundCraft. Native music processing requires the GazeDeck-compatible SoundCraft integration snapshot supplied in `soundcraft-runtime/deck-live-load-20261108/source.zip`. It is based on SoundCraft 0.17.1 and is not an official upstream release. Do not assume that an unrelated upstream binary implements the added commands.
+Webcam recognition and browser demo playback work independently of SoundCraft. For native audio, use the **SoundCraft 0.21.0 control build** included with GazeDeck. It adds independent deck playback, seeking, waveform readback, speed, EQ, effects and preset controls. It also processes control requests while the SoundCraft window is minimized.
 
-## Build and launch
+## Connect on Windows x64
 
-1. Extract the source ZIP to a development directory.
-2. Install a Rust toolchain and the native linker/platform dependencies. The included upstream documentation recommends Rust **1.95 or later** for the desktop UI; the core workspace declares a minimum of **1.90**. On Windows a working MSVC C/C++ build toolchain is needed. On Linux install ALSA development headers, along with the UI dependencies required by Cargo. The first build downloads Cargo and pinned Git dependencies.
-3. From the extracted directory containing `Cargo.toml`, run:
+Download either package from [GazeDeck Releases](https://github.com/2183868522-collab/GazeDeck/releases).
 
-   ```sh
-   cargo build --release -p soundcraft
-   ```
+- **Desktop** — Install the MSI and open GazeDeck from the Start menu.
+- **Full web edition** — Extract the entire ZIP, run `Start-GazeDeck-Web.cmd` and keep the terminal open. The workbench opens at [localhost:8917](http://localhost:8917/). The ZIP includes Python, the control build and a two-track demo.
 
-4. Start its synthesized demo and enable local control:
+In the gaze control panel, choose **Connect SoundCraft**. GazeDeck reuses a compatible running session or opens the selected project. The default project is a local copy of the demo. Open Tracks & playback, select Deck A or B and press Play.
 
-   ```powershell
-   # Windows
-   .\target\release\soundcraft.exe --demo --control 7979
-   ```
+To switch projects, choose a `.scraft` file in connection diagnostics. Keep its audio files with the project. Save and close any running SoundCraft session before reconnecting. If an incompatible build is using port 7979, save and close that instance first.
 
-   ```sh
-   # macOS / Linux
-   ./target/release/soundcraft --demo --control 7979
-   ```
+## Run from the source checkout
 
-   To use a saved project, supply its path instead of `--demo`. Do not open the private project used during development: it is not distributed.
+The checkout contains patches and notices. To use the release binaries, copy these two files from the extracted **full web ZIP** into [`soundcraft-runtime/control-0.21.0/`](../soundcraft-runtime/control-0.21.0/).
 
-5. In a separate terminal, start GazeDeck: `python serve.py`. Open its SoundCraft connection panel, connect, choose A and B tracks, and enable real control.
+| ZIP path | Purpose |
+| --- | --- |
+| `soundcraft/soundcraft.exe` | GazeDeck control build for native audio |
+| `tools/soundcraft-cli.exe` | Upstream CLI for creating and checking the demo during packaging |
 
-The integration source is provided for reproducibility; this public packaging task has **not** completed a fresh native compilation or a fresh listening test. See `VERIFICATION.md` for what was checked.
+The MSI builder checks both file hashes. To build the control program yourself, follow the [pinned Rust build instructions](../soundcraft-runtime/control-0.21.0/BUILD.md). The patches target SoundCraft v0.21.0 and its matching eframe revision. The earlier 0.17.1 source archive remains in Git history.
+
+When using plain `serve.py`, start the native program yourself. From the repository root, run the following in separate PowerShell windows, replacing the example path with your project or the demo from the extracted web ZIP.
+
+```powershell
+.\soundcraft-runtime\control-0.21.0\soundcraft.exe --control 7979 "C:\path\to\demo\GazeDeck Demo.scraft"
+```
+
+```powershell
+python serve.py
+```
 
 ## Connection boundaries
 
-The page uses same-origin HTTP endpoints under `/api/soundcraft/`. `serve.py` serves those endpoints and translates allowlisted operations to a **localhost TCP JSON-lines protocol**. Port 7979 is not an HTTP website. Both the browser service and native control service should remain local. `serve.py --soundcraft-port 7979` selects the native port explicitly; `serve.py 9000` changes only the browser service port.
+The browser sends same-origin requests to `/api/soundcraft` and its subpaths. The Python bridge forwards allowed operations to SoundCraft over a local TCP JSON-lines connection. Keep both services on loopback. Port 7979 speaks the native control protocol. To change it, pass the same port to SoundCraft's `--control` and the server's `--soundcraft-port`. A positional port such as `python serve.py 9000` changes only the browser address and gives the browser a separate profile store.
 
-The native application must already be running. Python does not install or launch SoundCraft. Binding records project/session/track identity. Failed status reads may recover after identity checks, but write commands are not automatically replayed.
-
-Imported web-library audio is stored on the local machine outside the repository. Import only material you have rights to use. The repository contains neither those files nor participant recordings. A native build may synthesize its own demo material from code.
-
-## Source and licensing
-
-The archive retains upstream MIT/Apache license texts, NOTICE, asset attribution and dependency lockfile. The public package removes the restricted ArtCraft logo/mark files and one machine-specific development document and replaces its README with an integration-specific guide. Native Rust files and Cargo build inputs are unchanged from the local integration snapshot. Upstream notices do not grant rights to separately authored GazeDeck additions; those reuse terms remain pending.
+Imported audio stays on the local machine outside the repository. Import only material you have rights to use. See [third-party notices and reuse terms](THIRD_PARTY.md) for licensing and attribution.

@@ -7,6 +7,7 @@ import { DEFAULT_ENGINE_SETTINGS, PAUSE_ACTION } from './engine.js';
 import { FEATURE_NAMES } from './features.js';
 import { normalise } from './baseline.js';
 import { DEFAULT_GAZE_SLIDER_SETTINGS } from './gaze-slider.js';
+import { withdrawnSources } from './withdrawn-source.js';
 
 const STORAGE_KEY = 'eye-gesture-control/profile/v1'; // original single-profile key; retained as backup
 const SHARED_DEFAULTS_KEY = 'eye-gesture-control/parameter-defaults/v1';
@@ -14,15 +15,23 @@ export const PROFILE_VERSION = 2;
 export const FEATURE_VERSION = 1;
 const makeId = prefix => `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `p${Date.now()}${Math.random().toString(36).slice(2, 8)}`}`;
 export const CALIBRATION_DURATION_FACTORS = Object.freeze([1, 1.5, 2, 3]);
-export const calibrationDurationFactor = value => CALIBRATION_DURATION_FACTORS.includes(value) ? value : 2;
+const DEFAULT_CALIBRATION_FACTOR = 1.5;
+export const calibrationDurationFactor = value => CALIBRATION_DURATION_FACTORS.includes(value) ? value : DEFAULT_CALIBRATION_FACTOR;
+
+// These choices are personal. A system reset restores them, but loading a
+// shared tuning preset must not change another user's command or scoring policy.
+const CLOSEST_GUESS_DEFAULTS = Object.freeze({
+  gazeDeckUseClosestGuess: true,
+  testCountClosestGuess: true,
+});
 
 export function defaultProfile() {
   return {
     version: PROFILE_VERSION,
-    settingsRevision: 6,
+    settingsRevision: 7,
     name: '新用户',
     featureNames: FEATURE_NAMES,
-    gestures: [REST_LABEL, '长眨', '双眨', '左看', '右看', '上看'],
+    gestures: [REST_LABEL, '长眨', '双眨', '左看', '右看', '上看', '下看'],
     baselines: [],
     sessions: [],
     activeBaselineId: null,
@@ -37,19 +46,19 @@ export function defaultProfile() {
     eyeCalibration: null,
     parameterDefaults: null,
     settings: {
-      segmenter: { ...DEFAULT_SEGMENTER_SETTINGS },
-      classifier: { ...DEFAULT_CLASSIFIER_SETTINGS },
-      engine: { ...DEFAULT_ENGINE_SETTINGS },
-      gazeDeckUseClosestGuess: false,
-      testCountClosestGuess: false,
-      calibrationPace: { personal: 2, slider: 2 },
+      // The workbench uses a personal preset. Quick Experience keeps its own model.
+      segmenter: { ...DEFAULT_SEGMENTER_SETTINGS, onThreshold: 3.3, minOffMs: 350, maxDurationMs: 2000 },
+      classifier: { ...DEFAULT_CLASSIFIER_SETTINGS, rejectFactor: 3.1 },
+      engine: { ...DEFAULT_ENGINE_SETTINGS, refractoryMs: 400 },
+      ...CLOSEST_GUESS_DEFAULTS,
+      calibrationPace: { personal: DEFAULT_CALIBRATION_FACTOR, slider: DEFAULT_CALIBRATION_FACTOR },
       cameraAssist: {
         faceGuideEnabled: true,
         faceCenterToleranceX: 0.15,
         faceCenterToleranceY: 0.17,
-        faceMinWidth: 0.35,
-        faceMaxWidth: 0.65,
-        faceMaxHeight: 0.82,
+        faceMinWidth: 0.20,
+        faceMaxWidth: 0.70,
+        faceMaxHeight: 0.83,
         lightingWarningEnabled: true,
         darkThreshold: 55,
         brightThreshold: 210,
@@ -152,6 +161,7 @@ export async function saveParameterDefaults(p) {
 
 function applyParameterValues(p, saved) {
   const factory = parameterValues(defaultProfile());
+  if (!saved) Object.assign(p.settings, CLOSEST_GUESS_DEFAULTS);
   for (const [path, keys] of PARAMETER_GROUPS) {
     const target = path.reduce((value, key) => (value[key] ??= {}), p);
     for (const key of keys) {
@@ -335,6 +345,8 @@ function mergeDefaults(p) {
   const d = defaultProfile();
   const out = { ...d, ...p };
   out.settings = { ...d.settings, ...p.settings };
+  // Profiles predating these switches treated unrecognised gestures as unknown.
+  for (const key of Object.keys(CLOSEST_GUESS_DEFAULTS)) out.settings[key] = p.settings?.[key] === true;
   for (const k of ['segmenter', 'classifier', 'engine', 'cameraAssist', 'calibrationPace']) out.settings[k] = { ...d.settings[k], ...(p.settings?.[k] || {}) };
   for (const key of ['personal', 'slider']) out.settings.calibrationPace[key] = calibrationDurationFactor(out.settings.calibrationPace[key]);
   out.mappings = { ...d.mappings, ...p.mappings };
@@ -374,7 +386,11 @@ function mergeDefaults(p) {
       if (out.settings.cameraAssist[key] === previousDefault) out.settings.cameraAssist[key] = d.settings.cameraAssist[key];
     }
   }
-  out.settingsRevision = 6;
+  // Add the new recording choice once. Later renames and deletions remain intentional.
+  if ((p.settingsRevision ?? 1) < 7 && Array.isArray(p.gestures) && !p.gestures.includes('下看')) {
+    out.gestures = [...p.gestures, '下看'];
+  }
+  out.settingsRevision = d.settingsRevision;
   return out;
 }
 
@@ -393,6 +409,9 @@ export function validateProfile(p) {
 // and which one is active. Browser storage can be unavailable (private window, blocked site data),
 // so every access is wrapped and the app keeps working in memory.
 const INDEX_KEY = 'eye-gesture-control/profiles/v1';
+const DELETED_PREFIX = 'eye-gesture-control/deleted-profile/v1/';
+const LEGACY_OWNER_KEY = 'eye-gesture-control/migrated-single-profile/v1';
+const deletedProfileIds = new Set();
 const profileKey = id => `eye-gesture-control/profile/v1/${id}`;
 const newId = () => makeId('profile');
 const STORAGE_FRAME_CODEC = 'i32-e5-base64-v1';
@@ -404,6 +423,36 @@ let cachedProfiles = new Map();
 let cachedProfileIndex = null;
 let cachedSharedDefaults = null;
 let profileWriteQueue = Promise.resolve();
+
+function isDeletedProfile(id) {
+  if (!id) return false;
+  if (deletedProfileIds.has(id) || withdrawnSources.has(id)) return true;
+  try { return localStorage.getItem(DELETED_PREFIX + id) === '1'; } catch { return false; }
+}
+
+function withoutDeleted(index) {
+  if (!index) return null;
+  const ids = index.ids.filter(id => !isDeletedProfile(id));
+  return { ids, activeId: ids.includes(index.activeId) ? index.activeId : ids[0] ?? null };
+}
+
+// The legacy copy also feeds orphan recovery. Remove only the corresponding
+// archive, its index entry and the single-user backup if its owner is known.
+function clearLegacyCopy(id) {
+  try {
+    localStorage.removeItem(profileKey(id));
+    const index = JSON.parse(localStorage.getItem(INDEX_KEY));
+    if (index?.ids?.includes(id) || index?.activeId === id) {
+      const ids = index.ids.filter(other => other !== id);
+      localStorage.setItem(INDEX_KEY, JSON.stringify({ids, activeId: ids.includes(index.activeId) ? index.activeId : ids[0] ?? null}));
+    }
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw && (localStorage.getItem(LEGACY_OWNER_KEY) === id || JSON.parse(raw).id === id)) {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_OWNER_KEY);
+    }
+  } catch (error) { console.warn('[profile] legacy cleanup unavailable:', error); }
+}
 
 function cloneProfile(profile) {
   return JSON.parse(JSON.stringify(profile));
@@ -456,8 +505,13 @@ async function persistProfileSnapshot(profile, index) {
   if (!profileDb) throw new Error('档案数据库尚未就绪');
   await enqueueProfileWrite(() => new Promise((resolve, reject) => {
     const tx = profileDb.transaction(['profiles', 'meta'], 'readwrite');
-    tx.objectStore('profiles').put(cloneProfile(profile));
-    tx.objectStore('meta').put({ key: 'profilesIndex', value: { ...index, ids: [...index.ids] } });
+    const meta = tx.objectStore('meta');
+    const marker = meta.get(DELETED_PREFIX + profile.id);
+    marker.onsuccess = () => {
+      if (marker.result || isDeletedProfile(profile.id)) return;
+      tx.objectStore('profiles').put(cloneProfile(profile));
+      meta.put({ key: 'profilesIndex', value: withoutDeleted(index) });
+    };
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error || new Error('档案保存失败'));
     tx.onabort = () => reject(tx.error || new Error('档案保存事务已中止'));
@@ -466,6 +520,20 @@ async function persistProfileSnapshot(profile, index) {
 
 /** Initialize the larger IndexedDB archive and migrate existing localStorage profiles without deleting them. */
 export async function initProfileStore() {
+  // A legacy archive may exist without an index entry or only as a single-user backup.
+  const prefix = profileKey('');
+  for (const key of localStorageKeys()) {
+    if (key?.startsWith(prefix) && withdrawnSources.has(key.slice(prefix.length))) {
+      clearLegacyCopy(key.slice(prefix.length));
+    }
+  }
+  try {
+    const index = JSON.parse(localStorage.getItem(INDEX_KEY));
+    const ids = [...(index?.ids || []), index?.activeId, localStorage.getItem(LEGACY_OWNER_KEY)];
+    for (const id of ids) if (withdrawnSources.has(id)) clearLegacyCopy(id);
+    const backupId = JSON.parse(localStorage.getItem(STORAGE_KEY))?.id;
+    if (withdrawnSources.has(backupId)) clearLegacyCopy(backupId);
+  } catch { /* unavailable storage or an unreadable legacy record */ }
   if (typeof indexedDB === 'undefined') return false;
   try {
     profileDb = await openProfileDatabase();
@@ -475,9 +543,16 @@ export async function initProfileStore() {
     const storedRecordsPromise = requestResult(readTx.objectStore('profiles').getAll());
     const storedIndexPromise = requestResult(readTx.objectStore('meta').get('profilesIndex'));
     const storedDefaultsPromise = requestResult(readTx.objectStore('meta').get('parameterDefaults'));
-    const [storedRecords, storedIndexRecord, storedDefaultsRecord] = await Promise.all([
+    const markers = requestResult(readTx.objectStore('meta').getAllKeys(IDBKeyRange.bound(DELETED_PREFIX, DELETED_PREFIX + '\uffff')));
+    const [storedRecords, storedIndexRecord, storedDefaultsRecord, markerKeys] = await Promise.all([
       storedRecordsPromise, storedIndexPromise, storedDefaultsPromise,
+      markers,
     ]);
+    for (const key of markerKeys) {
+      const id = key.slice(DELETED_PREFIX.length);
+      deletedProfileIds.add(id);
+      clearLegacyCopy(id);
+    }
     const indexedDefaults = validDefaultsRecord(storedDefaultsRecord?.value);
     cachedSharedDefaults = indexedDefaults || readLocalSharedDefaults();
 
@@ -489,6 +564,7 @@ export async function initProfileStore() {
     }
     const mergedProfiles = new Map();
     for (const record of storedRecords) {
+      if (isDeletedProfile(record.id)) continue;
       try { mergedProfiles.set(record.id, validateProfile(record)); }
       catch (error) { console.warn('[profile] skipped invalid IndexedDB archive entry', error); }
     }
@@ -519,6 +595,7 @@ export async function initProfileStore() {
     await enqueueProfileWrite(() => new Promise((resolve, reject) => {
       const tx = profileDb.transaction(['profiles', 'meta'], 'readwrite');
       const store = tx.objectStore('profiles');
+      for (const record of storedRecords) if (isDeletedProfile(record.id)) store.delete(record.id);
       for (const id of ids) if (!storedRecords.some(record => record.id === id)) store.put(cloneProfile(mergedProfiles.get(id)));
       tx.objectStore('meta').put({ key: 'profilesIndex', value: { ...cachedProfileIndex, ids: [...ids] } });
       if (!indexedDefaults && cachedSharedDefaults) {
@@ -608,11 +685,12 @@ function decodeStoredProfile(value) {
 }
 
 function readIndex() {
-  if (profileStorageMode === 'indexedDB') return cachedProfileIndex && { ...cachedProfileIndex, ids: [...cachedProfileIndex.ids] };
-  try { const raw = localStorage.getItem(INDEX_KEY); if (raw) return JSON.parse(raw); } catch { /* unavailable */ }
+  if (profileStorageMode === 'indexedDB') return withoutDeleted(cachedProfileIndex);
+  try { const raw = localStorage.getItem(INDEX_KEY); if (raw) return withoutDeleted(JSON.parse(raw)); } catch { /* unavailable */ }
   return null;
 }
 function writeIndex(index) {
+  index = withoutDeleted(index);
   if (profileStorageMode === 'indexedDB') {
     cachedProfileIndex = { ...index, ids: [...index.ids] };
     enqueueProfileWrite(() => new Promise((resolve, reject) => {
@@ -627,6 +705,7 @@ function writeIndex(index) {
   try { localStorage.setItem(INDEX_KEY, JSON.stringify(index)); return true; } catch { return false; }
 }
 function readProfile(id) {
+  if (isDeletedProfile(id)) return null;
   if (profileStorageMode === 'indexedDB') {
     const profile = cachedProfiles.get(id);
     return profile ? cloneProfile(profile) : null;
@@ -648,15 +727,19 @@ function compactStoredProfiles(index) {
   }
 }
 
-function discoverOrphanProfiles(index) {
-  const prefix = `${INDEX_KEY.replace(/profiles\/v1$/, 'profile/v1')}/`;
+function localStorageKeys() {
   const keys = [];
   try {
     if (Number.isInteger(localStorage.length) && typeof localStorage.key === 'function') {
       for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
     } else if (typeof localStorage.keys === 'function') keys.push(...localStorage.keys());
-  } catch { return index; }
+  } catch { return []; }
+  return keys;
+}
 
+function discoverOrphanProfiles(index) {
+  const prefix = profileKey('');
+  const keys = localStorageKeys();
   const ids = [...(index?.ids || [])];
   const known = new Set(ids);
   for (const key of keys) {
@@ -682,8 +765,10 @@ function migrateLegacy() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const p = validateProfile(JSON.parse(raw));
-    p.id = newId();
+    if (isDeletedProfile(p.id) || isDeletedProfile(localStorage.getItem(LEGACY_OWNER_KEY))) return null;
+    p.id ||= newId();
     localStorage.setItem(profileKey(p.id), JSON.stringify(p));
+    localStorage.setItem(LEGACY_OWNER_KEY, p.id);
     writeIndex({ activeId: p.id, ids: [p.id] });
     return p;
   } catch (e) { console.warn('[profile] legacy migration failed:', e); return null; }
@@ -715,6 +800,7 @@ export function loadProfile() {
 }
 
 export function saveProfile(p) {
+  if (isDeletedProfile(p.id)) return false;
   if (!p.id) p.id = newId();
   if (profileStorageMode === 'indexedDB') {
     const snapshot = cloneProfile(p);
@@ -790,24 +876,26 @@ export function createProfile(name) {
 /** Delete a profile; returns the profile that becomes active (a fresh one if none is left). */
 export function deleteProfile(id) {
   const index = readIndex() ?? { ids: [] };
+  deletedProfileIds.add(id);
+  clearLegacyCopy(id);
+  try { localStorage.setItem(DELETED_PREFIX + id, '1'); } catch { /* also recorded in IndexedDB */ }
+  const next = withoutDeleted(index);
   if (profileStorageMode === 'indexedDB') {
-    const ids = index.ids.filter(x => x !== id);
     cachedProfiles.delete(id);
-    cachedProfileIndex = { activeId: ids[0] ?? null, ids };
+    cachedProfileIndex = next;
     enqueueProfileWrite(() => new Promise((resolve, reject) => {
       const tx = profileDb.transaction(['profiles', 'meta'], 'readwrite');
+      tx.objectStore('meta').put({key: DELETED_PREFIX + id, value: true});
       tx.objectStore('profiles').delete(id);
-      tx.objectStore('meta').put({ key: 'profilesIndex', value: cachedProfileIndex });
+      tx.objectStore('meta').put({ key: 'profilesIndex', value: next });
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error || new Error('删除档案失败'));
       tx.onabort = () => reject(tx.error || new Error('删除档案事务已中止'));
     }));
-    return ids.length ? switchProfile(ids[0]) : createProfile('用户 1');
+  } else {
+    writeIndex(next);
   }
-  try { localStorage.removeItem(profileKey(id)); } catch { /* unavailable */ }
-  const ids = index.ids.filter(x => x !== id);
-  writeIndex({ activeId: ids[0] ?? null, ids });
-  return ids.length ? switchProfile(ids[0]) : createProfile('用户 1');
+  return readProfile(next.activeId) ?? createProfile('用户 1');
 }
 
 export function exportProfile(p) {
@@ -823,6 +911,7 @@ export function exportProfile(p) {
 // An imported file always becomes a *new* user, so importing can never overwrite someone else's data.
 export async function importProfile(file) {
   const p = validateProfile(JSON.parse(await file.text()));
+  if (withdrawnSources.has(p.id)) throw new Error('此档案已撤回，无法导入。');
   p.id = newId();
   if (!saveProfile(p)) throw new Error('浏览器存储空间不足，导入的用户档案未保存。请先导出并备份样本较多的档案，再清理不需要的档案后重试。');
   await flushProfileStore();

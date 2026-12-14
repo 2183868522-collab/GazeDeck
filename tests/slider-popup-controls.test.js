@@ -1,4 +1,4 @@
-// Execute the original slider's actual handlers against DOM/audio-free doubles.
+// Execute the training slider's actual handlers against DOM-free doubles.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -12,50 +12,49 @@ function sourceFunction(name) {
   assert.ok(start >= 0 && end > start);
   return app.slice(start, end);
 }
-function setup(id = 'volume') {
-  const elements = new Map(), commits = [], rendered = [], changes = [];
+function setup() {
+  const elements = new Map();
   const controller = { value: 20, pause() {} };
-  const session = { controller, initialValue: 70, lastCommandT: -Infinity, target: {
-    id, label: id, unit: '%', persist: false,
-    set: value => changes.push(value), commit: value => commits.push(value),
-  } };
+  const session = { controller, initialValue: 70, lastCommandT: -Infinity };
+  const profile = {
+    music: { volume: 70 },
+    settings: { engine: { minMargin: .2, refractoryMs: 700 } },
+    gazeSlider: { settings: { timeoutMs: 20000, confirmGesture: '长眨', cancelGesture: '上看' } },
+  };
   const context = vm.createContext({
-    gazeSliderSession: session, SLIDER_GESTURES,
-    profile: { gazeSlider: { settings: { timeoutMs: 20000, confirmGesture: '长眨', cancelGesture: '上看' } } },
-    engine: { settings: { minMargin: .2, refractoryMs: 700 } },
+    gazeSliderSession: session, SLIDER_GESTURES, profile,
     classifier: { labels: () => ['上看', '下看'], predict: seg => seg },
     segmenter: { reset() {} }, mode: 'gaze-slider',
     performance: { now: () => 1000 }, setTimeout: () => 1, clearTimeout() {},
-    renderGazeSlider: snapshot => rendered.push(snapshot), renderMusic() {},
+    renderGazeSlider() {},
     log() {}, persist() {}, setCaptureWorkspace() {}, setStatus() {},
     document: { body: { classList: { remove() {} } } },
-    tracks: [{ name: 'test-track' }], selectedTrackIndex: 0,
     REST_LABEL: '自然', UNKNOWN_LABEL: '未知',
     $: id => { if (!elements.has(id)) elements.set(id, { textContent: '', classList: { add() {}, remove() {} } }); return elements.get(id); },
   });
   vm.runInContext(['armGazeSliderTimeout', 'restoreGazeSlider', 'handleGazeSliderSegment', 'finishGazeSlider'].map(sourceFunction).join('\n'), context);
-  return { context, session, controller, commits, changes, rendered };
+  return { context, session, controller, profile };
 }
 
-test('legacy volume/BPM/effect/track popups restore on up without closing, keep and close on down', () => {
-  for (const id of ['volume', 'bpm', 'effect', 'track']) {
-    const h = setup(id);
-    h.context.handleGazeSliderSegment({ frames: { label: '上看', margin: 1 } }, 1000);
-    assert.equal(h.controller.value, 70, id); assert.equal(h.changes.at(-1), 70, id);
-    assert.equal(h.context.gazeSliderSession, h.session, id); assert.equal(h.context.mode, 'gaze-slider', id);
-    assert.deepEqual(h.commits, [], id);
-    h.controller.value = 40;
-    h.context.handleGazeSliderSegment({ frames: { label: '下看', margin: 1 } }, 2000);
-    assert.equal(h.context.gazeSliderSession, null, id); assert.equal(h.context.mode, 'idle', id);
-    assert.deepEqual(h.commits, [40], id);
-  }
+test('training volume slider restores on up and saves and closes on down', () => {
+  const h = setup();
+  h.context.handleGazeSliderSegment({ frames: { label: '上看', margin: 1 } }, 1000);
+  assert.equal(h.controller.value, 70);
+  assert.equal(h.context.gazeSliderSession, h.session);
+  assert.equal(h.context.mode, 'gaze-slider');
+  assert.equal(h.profile.music.volume, 70);
+  h.controller.value = 40;
+  h.context.handleGazeSliderSegment({ frames: { label: '下看', margin: 1 } }, 2000);
+  assert.equal(h.context.gazeSliderSession, null);
+  assert.equal(h.context.mode, 'idle');
+  assert.equal(h.profile.music.volume, 40);
 });
 
 test('old long-blink confirm mapping cannot bypass the new scheme and low confidence does not execute', () => {
   const h = setup();
   h.context.handleGazeSliderSegment({ frames: { label: '长眨', margin: 1 } }, 1000);
   h.context.handleGazeSliderSegment({ frames: { label: '下看', margin: .1 } }, 2000);
-  assert.equal(h.context.gazeSliderSession, h.session); assert.deepEqual(h.commits, []);
+  assert.equal(h.context.gazeSliderSession, h.session); assert.equal(h.profile.music.volume, 70);
   h.context.handleGazeSliderSegment({ frames: { label: '上看', margin: 1 } }, 3000);
   h.context.handleGazeSliderSegment({ frames: { label: '下看', margin: 1 } }, 3100);
   assert.equal(h.context.gazeSliderSession, h.session, 'refractory period blocks an immediate second command');

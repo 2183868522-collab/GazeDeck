@@ -1,4 +1,5 @@
 import { GazeSliderController, gazeSignal } from './gaze-slider.js';
+import { bindAdjustmentReadout, mountAdjustmentPopup } from './gazemix-adjustment-popup.js';
 
 export const MIN_TEMPO_BPM = 20, MAX_TEMPO_BPM = 300;
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -6,23 +7,39 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const roundDraft = value => Math.round(value * 10) / 10;
 const inRange = value => finite(value) && value >= MIN_TEMPO_BPM && value <= MAX_TEMPO_BPM;
 const bpm = value => `${Number(value.toFixed(3))} BPM`;
+const lcdBpm = value => {
+  const text = String(Number(value.toFixed(3)));
+  return text.includes('.') ? text : text + '.0';
+};
+const tempoMarks = [MIN_TEMPO_BPM, 60, 100, 140, 180, 220, 260, MAX_TEMPO_BPM];
+const tempoTicks = tempoMarks.map(value => ({
+  position:(value - MIN_TEMPO_BPM) / (MAX_TEMPO_BPM - MIN_TEMPO_BPM),
+  label:tempoMarks[0] === value || tempoMarks.at(-1) === value ? `${value} BPM` : String(value),
+}));
 
 // The draft is local. A single compare-and-set request is sent only on Keep.
 // This controls the session tempo map; it never stretches audio clips or seeks.
 export function mountSoundCraftTempo(root, { client, environment, eyesEnabled, onEnableEyes, onResult, onState, onError, now = () => performance.now() }) {
   let session = null, generation = 0;
   const q = id => root.querySelector(`#${id}`);
-  root.innerHTML = `<div class="sc-volume-card">
-    <span class="eyebrow">SoundCraft · 速度控制 · 工程 BPM</span>
-    <h2 id="scTempoTitle"></h2><p id="scTempoOriginal" class="muted"></p>
-    <div class="sc-live-values"><div>预览工程 BPM<strong id="scTempoValue"></strong></div></div>
-    <input id="scTempoRange" type="range" min="${MIN_TEMPO_BPM}" max="${MAX_TEMPO_BPM}" step="any" aria-label="SoundCraft 工程 BPM 预览" style="width:100%">
-    <p id="scTempoStatus" role="status" aria-live="polite"></p>
-    <button id="scTempoEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
-    <p>左右视线连续调整 BPM 草稿，回中央停止。上看恢复打开时的 BPM 并保持弹窗；下看提交一次并关闭。长眨观察／恢复，双眨或 Esc 放弃草稿。</p>
-    <div class="row sc-live-actions"><button id="scTempoLess">−1 BPM</button><button id="scTempoMore">+1 BPM</button><button id="scTempoRestore">上看 · 恢复打开时 BPM</button><button id="scTempoKeep" class="primary">下看 · 提交并关闭</button><button id="scTempoObserve">进入观察模式</button><button id="scTempoDiscard">放弃调节</button></div>
-    <p class="muted">工程 BPM 由 A/B 共用。当前仅修改工程节拍，不会自动拉伸 WAV 或改变音频播放速度；不会移动播放头。预览、放弃及超时均不提交 BPM 修改。</p>
-  </div>`;
+  const view = mountAdjustmentPopup(root, {
+    kind:'tempo',
+    heading:'<span class="eyebrow">SoundCraft · 速度控制</span><h2 id="scTempoTitle"></h2>',
+    range:`<input id="scTempoRange" type="range" min="${MIN_TEMPO_BPM}" max="${MAX_TEMPO_BPM}" step="any" aria-label="SoundCraft 工程 BPM 预览">`,
+    source:'<span id="scTempoValue" hidden></span>',
+    status:`<p id="scTempoStatus" role="status" aria-live="polite"></p>
+      <button type="button" id="scTempoEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
+      <p id="scTempoNotes" class="muted">仅调整工程节拍，音频速度及播放头位置保持。</p>
+      <span id="scTempoOriginal" hidden></span>`,
+    actions:`<button type="button" id="scTempoLess">−1 BPM</button><button type="button" id="scTempoMore">+1 BPM</button>
+      <button type="button" id="scTempoRestore">上看 · 恢复打开时 BPM</button><button type="button" id="scTempoKeep" class="primary">下看 · 提交并关闭</button>
+      <button type="button" id="scTempoObserve">长眨 · 观察／恢复</button><button type="button" id="scTempoDiscard">双眨／Esc · 放弃</button>`,
+    railTitle:'工程 BPM 草稿',
+    railHint:'左看降低 · 右看提高 · 回中央停止',
+  });
+  root.setAttribute('aria-describedby', 'scTempoNotes');
+  const range = q('scTempoRange');
+  const readout = bindAdjustmentReadout(range, q('scTempoValue'));
 
   function report(gesture, message, executed, source = '手动操作', feedback = true) {
     onResult?.(gesture, {executed, feedback, message, from:'SoundCraft 工程 BPM', to:'SoundCraft 工程 BPM'}, source);
@@ -41,18 +58,21 @@ export function mountSoundCraftTempo(root, { client, environment, eyesEnabled, o
     if (!eyesEnabled()) return '尚未开启本区眼动真实控制；请点击下方「开启本区眼动真实控制」';
     if (!e.camera) return '摄像头未运行或视频流暂不可用，请检查摄像头';
     if (!e.baseline) return '静息校准未就绪，请先完成或选择已有的静息校准环境';
-    if (e.sliderSettings?.enabled === false) return '视线滑块已在⑤设置中关闭，请启用「连续滑块控制」';
+    if (e.sliderSettings?.enabled === false) return '视线滑块已在②设置中关闭，请启用「连续滑块控制」';
     if (!e.calibration) return '当前环境的滑块左右标尺未就绪，请在①校准与录制的第4步完成校准';
     if (e.calibration !== s.calibration || !s.controller) return '滑块校准环境已变化，请关闭后重新打开此弹窗';
     return '';
   }
   function render() {
     const s = session; root.classList.toggle('hidden', !s); if (!s) return;
-    q('scTempoTitle').textContent = s.reset ? '恢复连接时工程 BPM · 确认' : '工程 BPM · A/B 共用';
+    root.dataset.tempoMode = s.reset ? 'restore' : 'adjust';
+    q('scTempoTitle').textContent = s.reset ? '恢复参考工程 BPM' : '调整工程 BPM';
     q('scTempoOriginal').textContent = `工程：${s.projectName} · 打开时 ${bpm(s.original)}${s.reset ? ` · 恢复目标 ${bpm(s.initial)}` : ''}`;
-    q('scTempoValue').textContent = bpm(s.value);
-    q('scTempoRange').value = s.value;
-    q('scTempoRange').disabled = s.finishing || s.observing || !!s.error;
+    const value = lcdBpm(s.value) + ' BPM';
+    q('scTempoValue').textContent = value;
+    range.value = s.value;
+    range.setAttribute('aria-valuetext', value);
+    range.disabled = s.finishing || s.observing || !!s.error;
     q('scTempoStatus').textContent = s.status;
     q('scTempoEnableEyes').classList.toggle('hidden', eyesEnabled() || !onEnableEyes);
     q('scTempoEnableEyes').disabled = s.finishing || !!s.error || !client.connected;
@@ -60,7 +80,19 @@ export function mountSoundCraftTempo(root, { client, environment, eyesEnabled, o
     q('scTempoKeep').disabled = s.finishing;
     q('scTempoDiscard').disabled = s.finishing;
     q('scTempoObserve').disabled = s.finishing || !!s.error;
-    q('scTempoObserve').textContent = s.observing ? '恢复调节' : '进入观察模式';
+    q('scTempoObserve').textContent = s.observing ? '长眨 · 恢复调节' : '长眨 · 观察／恢复';
+    const rows = [
+      {label:'打开时工程 BPM', value:lcdBpm(s.original), unit:'BPM', tone:'actual',
+        detail:s.reset ? '' : 'SoundCraft 工程回读'},
+      {label:'待提交 BPM', value:lcdBpm(s.value), unit:'BPM', tone:'draft'},
+    ];
+    if (s.reset) rows.push({label:'连接时参考 BPM', value:lcdBpm(s.initial), unit:'BPM', tone:'initial'});
+    view.update({
+      trackNames:[s.projectName], targetLabel:'工程节拍 · A/B 共用',
+      rows:[{values:rows}], ticks:tempoTicks,
+      state:s.error ? 'error' : s.observing ? 'observing' : 'draft',
+    });
+    readout.sync();
   }
   function pause(s, message) {
     s.controller?.pause(s.lastFeatureTime);

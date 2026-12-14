@@ -1,6 +1,6 @@
 // End-to-end UI flow test with synthetic eye-feature streams (no camera, no MediaPipe in the loop).
 // Drives the real page (?test=1) through: rest calibration → recording every gesture via the on-screen
-// prompts → session-safe evaluation guard → communication board (move, select, pause/unpause) → music.
+// prompts → remaining page navigation → user profiles.
 // What it proves: the app's wiring and timing logic. What it cannot prove: that real faces produce
 // separable features — that needs a person in front of a camera.
 //
@@ -34,8 +34,6 @@ const FEEDER = `(async () => {
   }).observe(document.getElementById('prompt'), { childList: true, subtree: true, characterData: true });
   return true;
 })()`;
-
-async function perform(label, waitMs = 2000) { await b.evaluate(`window.__do(${JSON.stringify(label)})`); await sleep(waitMs); }
 
 try {
   // Seed v0.1-format data (single profile key) and reload: it must become the first user, intact.
@@ -76,40 +74,10 @@ try {
   const s = await state();
   check('classifier knows all recorded labels', s.labels.length === 5, s.labels.join(','));
 
-  await b.evaluate(`document.querySelector('[data-tab="eval"]').click()`);
-  await sleep(300);
-  const evalText = await b.text('evalResult');
-  check('one session is not reported as generalisation accuracy', evalText.includes('数据不足') && !evalText.includes('准确率'), evalText);
-
-  // Communication board: 右看 = next, 长眨 = select, 双眨 = pause toggle (default mapping).
-  await b.evaluate(`document.querySelector('[data-tab="board"]').click()`);
-  await sleep(500);
-  await perform('右看');
-  check('board: 右看 moves highlight', (await state()).boardIndex === 1, `index=${(await state()).boardIndex}`);
-  await perform('长眨');
-  check('board: 长眨 selects phrase', (await state()).output === '我要翻身', `output=${(await state()).output}`);
-  await perform('双眨');
-  check('board: 双眨 pauses', (await state()).paused === true);
-  await perform('右看');
-  check('board: paused ignores 右看', (await state()).boardIndex === 1, `index=${(await state()).boardIndex}`);
-  await perform('双眨');
-  check('board: 双眨 resumes (self-unpause)', (await state()).paused === false);
-  await perform('自然');
-  check('board: spontaneous blink does nothing', (await state()).boardIndex === 1 && (await state()).output === '我要翻身');
-
-  await b.evaluate(`document.querySelector('[data-tab="music"]').click()`);
-  await sleep(500);
-  const before = (await state()).chord;
-  await perform('右看');
-  const after = (await state()).chord;
-  check('music: 右看 changes chord', before === 'C' && after === 'G', `${before} → ${after}`);
-  await perform('长眨');
-  check('music: 长眨 starts the loop', (await state()).playing === true);
-  const accentsBefore = (await state()).accents;
-  await perform('双眨');
-  check('music: 双眨 plays an accent', (await state()).accents === accentsBefore + 1, `${accentsBefore} → ${(await state()).accents}`);
-  await perform('长眨');
-  check('music: 长眨 stops the loop', (await state()).playing === false);
+  const tabs = await b.evaluate(`[...document.querySelectorAll('.tabs [data-tab]')].map(button => button.dataset.tab).join(',')`);
+  check('only current pages appear in navigation', tabs === 'train,settings,test,gazedeck,quick', tabs);
+  const removed = await b.evaluate(`!!document.querySelector('#tab-eval, #tab-board, #tab-music')`);
+  check('retired pages are removed from the DOM', !removed);
 
   // Second person: new user starts empty and uncalibrated; switching back restores the first user's data.
   const firstSamples = (await state()).samples;

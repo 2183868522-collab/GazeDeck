@@ -2,8 +2,14 @@ import { computeBaseline, normalise, adaptBaseline } from './baseline.js';
 import { BLENDSHAPE_CHANNELS } from './features.js';
 import { GestureClassifier, REST_LABEL, UNKNOWN_LABEL } from './classifier.js';
 import { Segmenter, DEFAULT_SEGMENTER_SETTINGS } from './segmenter.js';
-import { QUICK_LABELS, RETIRED_BUNDLED_QUICK_MODEL_ID, installBundledQuickState, syncProfileDatasets } from './quick-model.js';
+import { QUICK_LABELS, PREVIOUS_QUICK_MODEL_ID, RETIRED_BUNDLED_QUICK_MODEL_ID, installBundledQuickState, syncProfileDatasets } from './quick-model.js';
 import { loadQuickState, loadBundledQuickState, saveQuickState, exportQuickPackage, readQuickPackage } from './quick-model-store.js';
+import { digits } from './gazemix-lcd-readout.js';
+import { gestureIcon } from './training-workbench.js';
+import { askWorkbench } from './workbench-dialogs.js';
+
+const SESSION_FRAMES = 60;
+const PANEL_GESTURES = ['左看', '右看', '上看', '下看', '长眨', '双眨'];
 
 const html = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -41,15 +47,12 @@ function reportHtml(report) {
 }
 
 export class QuickExperience {
-  constructor(root, { profiles, onStatus, onEnterAdvanced, stage, cameraRow }) {
+  constructor(root, { profiles, onStatus, onEnterAdvanced, stage }) {
     this.root = root;
     this.profiles = profiles;
     this.onStatus = onStatus;
     this.onEnterAdvanced = onEnterAdvanced;
     this.stage = stage;
-    this.cameraRow = cameraRow;
-    this.stageHome = { parent: stage.parentNode, next: stage.nextSibling };
-    this.cameraHome = { parent: cameraRow.parentNode, next: cameraRow.nextSibling };
     this.state = null;
     this.sourceProfiles = [];
     this.backend = 'memory';
@@ -65,6 +68,9 @@ export class QuickExperience {
     this.selectedVersionId = '';
     this.lastPrediction = null;
     this.message = '';
+    this.q('wbBaseTarget').textContent = SESSION_FRAMES;
+    this.q('wbBaseBar').max = SESSION_FRAMES;
+    this.updateBaselineMeter();
     this.hookEvents();
   }
 
@@ -90,7 +96,7 @@ export class QuickExperience {
     // Install the bundled model on first use and retire the previous built-in
     // model in existing browsers without replacing a custom active version.
     const hadActiveVersion = !!this.activeVersion();
-    if (!hadActiveVersion || this.state.versions.some(version => version.id === RETIRED_BUNDLED_QUICK_MODEL_ID)) {
+    if (!hadActiveVersion || this.state.activeVersionId === PREVIOUS_QUICK_MODEL_ID || this.state.versions.some(version => version.id === RETIRED_BUNDLED_QUICK_MODEL_ID)) {
       try {
         const previousActiveId = this.state.activeVersionId;
         this.state = installBundledQuickState(this.state, await loadBundledQuickState());
@@ -167,7 +173,20 @@ export class QuickExperience {
     this.lastBaselineFrameT = null;
     this.noFaceSince = null;
     this.segmenter.reset();
+    this.lastPrediction = null;
+    this.q('quickPrediction').textContent = '等待基线就绪';
+    this.q('quickPrediction').dataset.state = 'rest';
+    this.q('quickPredictionDetail').textContent = '';
+    this.root.querySelectorAll('[data-quick-gesture].detected').forEach(c => c.classList.remove('detected'));
+    this.updateBaselineMeter();
     this.updateReadiness();
+  }
+
+  updateBaselineMeter() {
+    const count = this.baseline ? SESSION_FRAMES : this.baselineFrames.length;
+    this.q('wbBaseFrames').textContent = count;
+    this.q('wbBaseBar').value = count;
+    digits(this.q('wbBaseDigits'),count,31,2,'var(--wb-amber)',.94);
   }
 
   setActive(active) {
@@ -176,12 +195,8 @@ export class QuickExperience {
     if (active) {
       this.resetBaseline(); // a different person may have sat down while this page was hidden
       this.sourceProfiles = this.profiles();
-      this.q('quickCameraSlot').appendChild(this.stage);
-      this.q('quickCameraControls').appendChild(this.cameraRow);
       document.body.classList.add('quick-workspace');
     } else {
-      this.stageHome.parent.insertBefore(this.stage, this.stageHome.next);
-      this.cameraHome.parent.insertBefore(this.cameraRow, this.cameraHome.next);
       document.body.classList.remove('quick-workspace');
       this.segmenter.reset();
     }
@@ -189,12 +204,12 @@ export class QuickExperience {
     this.updateReadiness();
   }
 
-  processFrame(raw, t, { showResult = false } = {}) {
+  processFrame(raw, t, { showResult = false, predictEarly = null } = {}) {
     if (!raw) {
       if (this.noFaceSince == null) this.noFaceSince = t;
       if (this.baseline && t - this.noFaceSince > 3000) this.resetBaseline();
       this.segmenter.reset();
-      if (showResult) this.q('quickCameraStatus').textContent = '等待检测到人脸';
+      if (showResult) this.cameraMessage('等待检测到人脸');
       return null;
     }
     this.noFaceSince = null;
@@ -203,22 +218,24 @@ export class QuickExperience {
       if (this.lastBaselineFrameT != null && t - this.lastBaselineFrameT > 600) this.baselineFrames = [];
       this.lastBaselineFrameT = t;
       this.baselineFrames.push(Float32Array.from(raw));
-      if (this.baselineFrames.length >= 60) {
+      if (this.baselineFrames.length >= SESSION_FRAMES) {
         this.baseline = { ...computeBaseline(this.baselineFrames, BLENDSHAPE_CHANNELS.length), id: 'quick-session' };
         this.baselineFrames = [];
         this.segmenter.reset();
+        this.q('quickPrediction').textContent = '等待动作';
         this.updateReadiness();
       } else if (showResult) {
-        this.q('quickCameraStatus').textContent = `自动建立静息基线 ${Math.round(this.baselineFrames.length / 60 * 100)}% · 请自然看向屏幕`;
+        this.cameraMessage('请自然看向屏幕中央，可以正常眨眼。');
       }
+      if (showResult) this.updateBaselineMeter();
       return null;
     }
-    if (showResult) this.q('quickCameraStatus').textContent = '摄像头已就绪 · 正在识别眼动动作';
+    if (showResult) this.cameraMessage('摄像头已就绪 · 正在识别眼动动作');
     const normalized = normalise(raw, this.baseline);
     if (!this.segmenter.isActive) adaptBaseline(this.baseline, raw, 0.001);
-    const segment = this.segmenter.push({ raw, normalized, timestampMs: t });
+    const segment = this.segmenter.push({ raw, normalized, timestampMs: t }, predictEarly);
     if (!segment) return null;
-    const prediction = this.classifier.predict(segment.frames, segment.durationMs);
+    const prediction = segment.prediction ?? this.classifier.predict(segment.frames, segment.durationMs);
     if (showResult) this.showPrediction(prediction);
     return prediction;
   }
@@ -235,19 +252,26 @@ export class QuickExperience {
       card.classList.toggle('detected', card.dataset.quickGesture === prediction.label));
   }
 
+  cameraMessage(message) {
+    if (this.lastCameraMessage === message) return;
+    this.lastCameraMessage = message;
+    this.q('quickCameraStatus').textContent = message;
+  }
+
   updateReadiness() {
     if (!this.state) return;
     const model = this.activeVersion();
     this.q('quickModelName').textContent = model?.name || '尚无快捷模型';
-    const status = this.q('quickCameraStatus');
-    if (!model) status.textContent = '请在下方模型管理中同步样本并构建模型';
-    else if (!this.cameraReady() || !this.baseline) status.textContent = '启动摄像头后，将自动采集短暂静息基线';
-    const needed = QUICK_LABELS.filter(label => label !== REST_LABEL && !this.labels().includes(label));
+    if (!model) this.cameraMessage('请在下方模型管理中同步样本并构建模型');
+    else if (!this.cameraReady()) this.cameraMessage('启动摄像头后，将自动采集短暂静息基线');
+    else if (!this.baseline) this.cameraMessage('请自然看向屏幕中央，可以正常眨眼。');
+    else this.cameraMessage('摄像头已就绪 · 正在识别眼动动作');
+    const needed = QUICK_LABELS.filter(label => !this.labels().includes(label));
     const enter = this.q('quickEnterAdvanced');
     enter.disabled = !this.ready() || needed.length > 0;
     this.q('quickAdvancedHint').textContent = needed.length
-      ? `进入进阶控制还缺少：${needed.join('、')}。当前仍可体验已有动作。`
-      : '可沿用快捷模型进入进阶控制；真实控制仍需连接 SoundCraft，连续滑块需另行校准。';
+      ? `进入眼动控制面板还缺少：${needed.join('、')}。当前仍可体验已有动作。`
+      : '进入面板后将继续使用快捷模型。控制真实音频需连接 SoundCraft。连续眼动滑块在个人模式下校准和使用。';
   }
 
   async buildCandidate({ activateFirst = false } = {}) {
@@ -285,9 +309,15 @@ export class QuickExperience {
     this.q('quickModelMeta').textContent = active
       ? `${active.sourceUserIds?.length || 0} 位来源用户 · ${active.sourceSampleCount || 0} 个样本 · ${active.model.length} 个实时模板`
       : '快捷模型与个人档案分开保存';
-    this.q('quickGestureGrid').innerHTML = QUICK_LABELS.map(label => {
-      const count = active?.counts?.[label] || 0;
-      return `<div class="quick-gesture-card" data-quick-gesture="${html(label)}"><strong>${html(label)}</strong><span>${count ? `${count} 个来源样本` : '暂无样本'}</span></div>`;
+    this.q('wbModelState').textContent = this.classifier ? '已加载' : '尚未加载';
+    digits(this.q('wbTemplateDigits'), active ? active.model.length : '—', 52, 2, 'var(--wb-data)', .96);
+    const available = this.labels();
+    this.q('quickGestureCounts').innerHTML = QUICK_LABELS.map(label =>
+      `<li><span>${html(label)}</span> <b>${Number(active?.counts?.[label]) || 0}</b></li>`).join('');
+    this.q('quickGestureGrid').innerHTML = PANEL_GESTURES.map(label => {
+      const missing = !available.includes(label);
+      return `<div data-quick-gesture="${html(label)}" class="wb-gesture${missing ? ' unavailable' : ''}">
+        <svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-${gestureIcon(label)}"></use></svg><span>${html(label)}</span>${missing ? '<small>暂无样本</small>' : ''}</div>`;
     }).join('');
     this.q('quickActiveReport').classList.toggle('hidden', !active);
     this.q('quickActiveReport').innerHTML = active ? `<h3>当前模型的跨用户评估</h3>${reportHtml(active.report)}` : '';
@@ -386,10 +416,15 @@ export class QuickExperience {
     this.q('quickRemoveVersion').onclick = async () => {
       const id = this.selectedVersionId;
       if (!id || id === this.state.activeVersionId || id === this.state.initialVersionId) return;
-      if (!confirm('确定删除所选旧版本吗？当前启用版本和初始版本不会删除。')) return;
+      if (!await askWorkbench({ title: '删除模型版本', message: '确定删除所选旧版本吗？当前启用版本和初始版本不会删除。', action: '删除版本', destructive: true })) return;
       try {
-        await this.mutate(state => { state.versions = state.versions.filter(version => version.id !== id); });
-        this.setMessage('所选旧版本已删除');
+        let removed = false;
+        await this.mutate(state => {
+          const index = state.versions.findIndex(version => version.id === id);
+          if (index < 0 || id === state.activeVersionId || id === state.initialVersionId) return;
+          state.versions.splice(index, 1); removed = true;
+        });
+        if (removed) this.setMessage('所选旧版本已删除');
       } catch { /* mutate reported the storage error */ }
     };
     this.q('quickExport').onclick = () => exportQuickPackage(this.state);
@@ -435,10 +470,15 @@ export class QuickExperience {
       if (!button) return;
       const index = Number(button.dataset.quickRemove);
       const dataset = this.state.datasets[index];
-      if (!dataset || !confirm(`确定移除“${dataset.name}”的快捷模型来源数据吗？当前已启用的模型版本不会改变。`)) return;
+      if (!dataset || !await askWorkbench({ title: '移除来源数据集', message: `确定移除“${dataset.name}”的快捷模型来源数据吗？当前已启用的模型版本不会改变。`, action: '移除数据集', destructive: true })) return;
       try {
-        await this.mutate(state => { state.datasets.splice(index, 1); state.candidate = null; });
-        this.setMessage('来源数据集已移除；当前启用模型未变');
+        let removed = false;
+        await this.mutate(state => {
+          const currentIndex = state.datasets.findIndex(item => item.id === dataset.id);
+          if (currentIndex < 0) return;
+          state.datasets.splice(currentIndex, 1); state.candidate = null; removed = true;
+        });
+        if (removed) this.setMessage('来源数据集已移除；当前启用模型未变');
       } catch { /* mutate reported the storage error */ }
     };
   }

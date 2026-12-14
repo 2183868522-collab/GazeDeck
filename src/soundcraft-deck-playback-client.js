@@ -68,12 +68,26 @@ export class SoundCraftDeckPlaybackClient {
     }
   }
 
-  async toggle(track, peer, canWrite) {
+  // Called only on the direct result of a fresh, bound project inspection.
+  useFrame(snapshot) {
+    if (!snapshot?.deckFrame || snapshot !== this.core.snapshot) return null;
+    const frame = snapshot.deckFrame;
+    if (frame.epoch !== snapshot.playbackRateEpoch || frame.playing !== snapshot.playing) return null;
+    const value = parse({ ...frame, projectPath:snapshot.projectPath, projectName:snapshot.projectName,
+      projectKey:snapshot.projectKey, trackIds:snapshot.tracks.map(row => row.id),
+      seekSupported:frame.seek_supported === true, loadSupported:frame.load_supported === true }, snapshot);
+    this.snapshot = value;
+    this.message = '';
+    return value;
+  }
+
+  async toggle(track, peer, canWrite, preflight) {
     const core = this.core;
     core._requireConnected();
     if (this.unsupported()) throw fail('deck_playback_unsupported', updateMessage);
     const result = await core._run(async context => {
-      const { value: before, error } = await this.readBound(context);
+      const frame = this.useFrame(preflight);
+      const { value: before, error } = frame ? { value:frame } : await this.readBound(context);
       if (error) return { error };
       const target = rowFor(before, track);
       if (!target || !rowFor(before, peer) || peer === track) {
@@ -104,7 +118,8 @@ export class SoundCraftDeckPlaybackClient {
       }
       context.mutationAccepted = true;
       const after = parse(reply.result, core.snapshot, true);
-      if (after.epoch !== epoch || after.playing !== true || before.tracks.some(row => {
+      const parked = paused && before.trackIds.length === 2 && rowFor(before,peer).paused;
+      if (after.epoch !== epoch || (!after.playing && !parked) || before.tracks.some(row => {
         const expected = row.track === track ? paused : row.track === peer && !before.playing ? true : row.paused;
         return rowFor(after, row.track).paused !== expected;
       })) {

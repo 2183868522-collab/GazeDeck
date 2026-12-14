@@ -23,10 +23,14 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
+from song_metadata import song_metadata
 
 APP_ROOT = Path(__file__).resolve().parent
 PORT = 8917
 SOUNDCRAFT_PORT = 7979
+# A snapshot may wait for an in-flight verified write to finish. Mutations keep
+# their short acquisition deadline so an old slider or transport input cannot pile up.
+SOUNDCRAFT_READ_LOCK_TIMEOUT = 1.5
 MAX_BODY = 64 * 1024
 MAX_REPLY = 4 * 1024 * 1024
 MAX_SAFE_INTEGER = 2 ** 53 - 1
@@ -64,10 +68,40 @@ def valid_song_name(value):
             and Path(value).suffix.lower() in SONG_EXTENSIONS)
 
 
+def user_data_root():
+    return Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.gazedeck') / 'GazeDeck'
+
+
+def migrate_loop_setting(target):
+    """Claim the old web setting once, without replacing a newer user setting."""
+    legacy = APP_ROOT / '.soundcraft-loop.json'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() or not legacy.is_file():
+        return
+    temporary = None
+    try:
+        with legacy.open('rb') as source:
+            data = source.read(65537)
+        if len(data) > 65536:
+            raise ValueError('旧循环配置过大')
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+        try:
+            if os.name == 'nt':
+                temporary.rename(target)
+            else:
+                os.link(temporary, target)
+        except FileExistsError:
+            pass
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 class SongLibrary:
     def __init__(self, path=None):
-        local = Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.gazedeck')
-        self.root = Path(path) if path is not None else local / 'GazeDeck' / 'soundcraft-song-library'
+        self.root = Path(path) if path is not None else user_data_root() / 'soundcraft-song-library'
         self.catalog = self.root / 'songs.json'
         self.lock = threading.Lock()
 
@@ -142,6 +176,11 @@ class SongLibrary:
     def list(self):
         with self.lock:
             return [self._public_song(song) for song in self._list()]
+
+    def metadata(self):
+        with self.lock:
+            songs = self._list()
+        return {s['id']: song_metadata(self._asset_path(s)) for s in songs}
 
     def remove(self, song_id):
         with self.lock:
@@ -367,9 +406,11 @@ class SoundCraftBridge:
         # captured when the user enables real control, never supplied by a browser.
         self._audio_reset_baseline = None
         self.song_library = SongLibrary(library_path)
-        self.pin_path = Path(pin_path) if pin_path is not None else APP_ROOT / '.soundcraft-loop.json'
+        self.pin_path = Path(pin_path) if pin_path is not None else user_data_root() / 'soundcraft-loop.json'
         self.loop_pin, self._pin_error = None, None
         try:
+            if pin_path is None:
+                migrate_loop_setting(self.pin_path)
             if self.pin_path.exists():
                 raw = self.pin_path.read_bytes()
                 if len(raw) > 64 * 1024:
@@ -395,8 +436,11 @@ class SoundCraftBridge:
                 and type(pin.get('sampleRate')) in (int, float) and math.isfinite(pin['sampleRate']) and pin['sampleRate'] > 0
                 and valid_track_ids(pin.get('trackIds')))
 
-    def _session_identity(self, detail='summary'):
-        reply = self.call('session.inspect', {'detail': detail})
+    def _session_identity(self, detail='summary', *, playback=False):
+        params = {'detail': detail}
+        if playback:
+            params['gazedeck'] = True
+        reply = self.call('session.inspect', params)
         session = reply['result']
         if not isinstance(session, dict):
             raise BridgeError('invalid_reply', 'SoundCraft 没有返回有效工程', 502)
@@ -427,6 +471,26 @@ class SoundCraftBridge:
         return all(first.get(key) == second.get(key) for key in
                    ('projectPath', 'projectName', 'trackIds', 'sampleRate', 'start', 'end'))
 
+    def _project_pin(self, identity):
+        # Desktop and web share the last saved pin. Opening a different project
+        # must neither inherit its selection nor erase it on reset/cancellation.
+        pin = self.loop_pin
+        if pin and Path(pin['projectPath']) == Path(identity['projectPath']):
+            return {**pin, 'projectPath': identity['projectPath']}
+        return None
+
+    def _session_loop(self, identity, session, *, strict=False):
+        pin = self._project_pin(identity)
+        if pin is None:
+            return None
+        current = {**identity, 'start': 0, 'end': session.get('length_samples'),
+                   'sampleRate': session.get('sample_rate')}
+        if self._valid_pin(current) and self._same_pin(pin, current):
+            return pin
+        if strict:
+            raise BridgeError('project_changed', 'SoundCraft 工程、轨道或长度已变化，请重新设置固定循环范围', 409)
+        return None
+
     @staticmethod
     def _public_pin(pin):
         return {**pin, 'pinned': True,
@@ -455,6 +519,14 @@ class SoundCraftBridge:
                     pass
         self.loop_pin, self._pin_error = pin, None
 
+    @staticmethod
+    def _matches_loop_selection(pin, selection):
+        return (isinstance(selection, dict)
+                and type(selection.get('start')) is int and selection['start'] == pin['start']
+                and type(selection.get('end')) is int and selection['end'] == pin['end']
+                and valid_track_ids(selection.get('tracks'))
+                and set(selection['tracks']) == set(pin['trackIds']))
+
     def _apply_loop(self, pin, *, expected_playing=False):
         wrote = False
         try:
@@ -471,16 +543,24 @@ class SoundCraftBridge:
                 if not isinstance(reply.get('result'), dict) or reply['result'].get('value') is not value:
                     raise BridgeError('loop_not_confirmed', 'SoundCraft 未确认循环开关设置', 502, True)
             current, session, reply = self._session_pin()
-            selection = session.get('selection', {})
-            if (not self._same_pin(pin, current) or not isinstance(selection, dict)
-                    or selection.get('start') != pin['start'] or selection.get('end') != pin['end']
-                    or not valid_track_ids(selection.get('tracks')) or set(selection['tracks']) != set(pin['trackIds'])
+            if (not self._same_pin(pin, current) or not self._matches_loop_selection(pin, session.get('selection'))
                     or session['transport']['playing'] is not expected_playing):
                 raise BridgeError('loop_not_confirmed', '工程、选区或播放状态在设置过程中发生变化；请刷新核对', 409, True)
             return reply
         except BridgeError as error:
             error.may_have_executed = error.may_have_executed or wrote
             raise
+
+    def _release_loop_selection(self, pin, session):
+        # Only collapse the exact all-track range GazeDeck installed. A Locate
+        # would also move the independent material cursors of paused decks.
+        selection = session.get('selection')
+        if not pin or not self._matches_loop_selection(pin, selection) or selection.get('clips'):
+            return
+        cleared = self.call('engine.execute', {'command': 'edit.select', 'params': {'start': 0, 'end': 0}})
+        result = cleared.get('result')
+        if not isinstance(result, dict) or result.get('selection') != {'start': 0, 'end': 0}:
+            raise BridgeError('loop_not_confirmed', 'SoundCraft 未确认解除原全轨时间选区，请核对选区', 502, True)
 
     def execute(self, command):
         if not self._lock.acquire(timeout=0.2):
@@ -517,12 +597,14 @@ class SoundCraftBridge:
                 identity, session, _ = self._session_identity()
                 if params['projectPath'] != identity['projectPath'] or sorted(params['trackIds']) != identity['trackIds']:
                     raise BridgeError('project_changed', 'SoundCraft 工程或轨道已变化，请重新连接后取消循环', 409)
-                if session['transport']['playing']:
+                if session['transport']['playing'] or session['transport'].get('recording'):
                     raise BridgeError('pause_required', '请先暂停 SoundCraft，再取消全音轨循环', 409)
+                pin = self._session_loop(identity, session)
                 runtime_reset = self._reset_runtime_loop_rates(identity)
                 # Persist cancellation first: an engine timeout must not revive the old pin on restart.
                 try:
-                    self._save_pin(None)
+                    if not self.loop_pin or self._project_pin(identity):
+                        self._save_pin(None)
                 except BridgeError as error:
                     if runtime_reset:
                         error.may_have_executed = True
@@ -533,8 +615,9 @@ class SoundCraftBridge:
                     if not isinstance(reply.get('result'), dict) or reply['result'].get('value') is not False:
                         raise BridgeError('loop_not_confirmed', 'SoundCraft 未确认循环开关已关闭', 502, True)
                     current, session, _ = self._session_identity()
-                    if current != identity or session['transport']['playing']:
+                    if current != identity or session['transport']['playing'] or session['transport'].get('recording'):
                         raise BridgeError('loop_not_confirmed', '工程、轨道或播放状态在取消过程中发生变化，请重新连接核对', 409, True)
+                    self._release_loop_selection(pin, session)
                 except BridgeError as error:
                     error.may_have_executed = True  # The persisted fixed-loop policy has already been cancelled.
                     error.args = ('网页固定循环范围已取消，但 SoundCraft 循环关闭状态未确认；' + str(error),)
@@ -571,18 +654,39 @@ class SoundCraftBridge:
         finally:
             self._lock.release()
 
-    def _prepare_transport_play(self, params):
+    def _prepare_transport_play(self, params, *, deck_frame=None):
         if self._pin_error:
             raise BridgeError('loop_config_invalid', '本机固定循环配置无法读取，请重新设置或取消全音轨循环', 409)
         if not self.loop_pin:
             return
+        if deck_frame is None:
+            identity, session, _ = self._session_identity(playback=True)
+        else:
+            # Only reuse this command's own locked native snapshot. Legacy DAWs
+            # read decks/output separately, so recheck the project after those RPCs.
+            identity, session = deck_frame
+            if not (session.get('gazedeck') or {}).get('status'):
+                current, session, _ = self._session_identity()
+                if current != identity:
+                    raise BridgeError('project_changed', 'SoundCraft 工程或轨道已变化，请重新连接', 409)
+        pin = self._session_loop(identity, session, strict=True)
+        if pin is None:
+            return
         if params:
             raise BridgeError('fixed_loop_active', '已固定循环范围，请使用不带定位参数的播放指令', 409)
-        current, session, _ = self._session_pin()
-        if not self._same_pin(self.loop_pin, current):
-            raise BridgeError('project_changed', 'SoundCraft 工程、轨道或长度已变化，请重新设置固定循环范围', 409)
-        if not session['transport']['playing']:
-            self._apply_loop(self.loop_pin)
+        if session['transport'].get('recording'):
+            raise BridgeError('pause_required', '请先停止 SoundCraft 录音，再启动固定循环', 409)
+        if session['transport']['playing']:
+            return
+        # Selection alone cannot prove that looping is enabled. If either
+        # native flag is absent or changed, use the verified setup as before.
+        frame = session.get('gazedeck')
+        selection = session.get('selection')
+        if (isinstance(frame, dict) and frame.get('loop_playback') is True
+                and frame.get('insertion_follows_playback') is False
+                and self._matches_loop_selection(pin, selection) and selection.get('clips') == []):
+            return
+        self._apply_loop(pin)
 
     @staticmethod
     def _rate_project_key(identity):
@@ -622,6 +726,8 @@ class SoundCraftBridge:
 
     def _public_deck_playback(self, identity, model, reply):
         public = {key: model[key] for key in ('version', 'epoch', 'playing', 'tracks')}
+        if type(model.get('outputBlocks')) is int and 0 <= model['outputBlocks'] <= MAX_SAFE_INTEGER:
+            public['outputBlocks'] = model['outputBlocks']
         return {**reply, 'result': {**public, **identity, 'projectKey': self._rate_project_key(identity),
                                     'seekSupported': model.get('seek_supported') is True,
                                     'loadSupported': model.get('load_supported') is True}}
@@ -710,10 +816,7 @@ class SoundCraftBridge:
         if (not isinstance(tempos, list) or len(tempos) != 1 or tempos[0].get('tick') != 0
                 or not valid_bpm(tempos[0].get('bpm'))):
             raise BridgeError('reset_baseline_unsupported', '已保存工程包含不支持的速度图，未更改 SoundCraft', 409)
-        pin = copy.deepcopy(self.loop_pin)
-        if pin and (pin['projectPath'] != identity['projectPath'] or pin['projectName'] != identity['projectName']
-                    or pin['trackIds'] != identity['trackIds']):
-            pin = None
+        pin = copy.deepcopy(self._session_loop(identity, session))
         self._audio_reset_baseline = {'projectKey': self._rate_project_key(identity), 'epoch': model['epoch'],
                                       'sha256': hashlib.sha256(raw).hexdigest(), 'tracks': tracks,
                                       'tempoBpm': tempos[0]['bpm'], 'pin': pin}
@@ -763,13 +866,16 @@ class SoundCraftBridge:
                 else:
                     raise BridgeError('reset_not_confirmed', 'SoundCraft 未确认播放已停止', 502, True)
             stage = '清除独立变速与循环'
-            cleared = self._reset_runtime_loop_rates(identity)
+            cleared = self._reset_runtime_loop_rates(identity, expected_epoch=baseline['epoch'])
             if cleared:
                 steps.append('独立变速恢复 1×')
+                if baseline['epoch'] != cleared['epoch']:
+                    raise BridgeError('reset_baseline_changed', '变速清除后无法确认原工程初始值，请重新连接核对', 409, True)
             # An externally changed loop selection can start after zero. Native
             # DeckSeek wraps in that selection, so suspend looping before cueing
             # either independent Deck and restore the captured policy at the end.
             stage = '暂时关闭工程循环'
+            active_pin = self._session_loop(identity, session)
             loop_reply = self.call('engine.execute', {'command': 'options.loop_playback',
                                                        'params': {'value': False}})
             if not isinstance(loop_reply.get('result'), dict) or loop_reply['result'].get('value') is not False:
@@ -905,19 +1011,21 @@ class SoundCraftBridge:
                 steps.append('固定循环恢复')
             else:
                 self.call('engine.execute', {'command': 'options.loop_playback', 'params': {'value': False}})
-                if self.loop_pin and self.loop_pin['projectPath'] == identity['projectPath']:
+                if self._project_pin(identity):
                     self._save_pin(None)
+                self._release_loop_selection(active_pin, session)
                 steps.append('循环关闭')
             stage = '最终回读'
             current, after, _ = self._session_identity('full')
             playback, _ = self._read_deck_playback(after)
             rate_model, _ = self._rate_model(identity)
-            if (current != identity or after['transport']['playing'] or after['transport']['position'] != 0
+            if (current != identity or playback['epoch'] != baseline['epoch'] or rate_model['epoch'] != baseline['epoch']
+                    or after['transport']['playing'] or after['transport']['position'] != 0
                     or playback['playing'] or any(not row['paused'] or row['position'] != 0
                                                   for row in playback['tracks'])
                     or self._constant_tempo(after) != baseline['tempoBpm']
                     or any(row['rate'] != 1 or row['loop'] is not None for row in rate_model['tracks'])
-                    or bool(self.loop_pin) != bool(baseline['pin'])):
+                    or bool(self._session_loop(identity, after)) != bool(baseline['pin'])):
                 raise BridgeError('reset_not_confirmed', '播放、速度、位置或循环未达到原始状态', 502, True)
             for track_id, target in baseline['tracks'].items():
                 live = next(row for row in after['tracks'] if row['id'] == track_id)
@@ -926,7 +1034,6 @@ class SoundCraftBridge:
                         or live.get('inserts') != [] or live.get('volume_db') != target['volumeDb']
                         or live.get('mute') != target['mute'] or live.get('solo') != target['solo']):
                     raise BridgeError('reset_not_confirmed', f'轨道 {track_id} 曲目、音量或效果未达到原始状态', 502, True)
-            baseline['epoch'] = playback['epoch']
             return {'ok': True, 'result': {'projectKey': baseline['projectKey'],
                                            'epoch': playback['epoch'], 'playing': False,
                                            'positionSamples': 0, 'tempoBpm': baseline['tempoBpm'],
@@ -940,22 +1047,31 @@ class SoundCraftBridge:
                 error.args = (f'音频仅部分恢复：已完成{"、".join(steps)}；{stage}未确认（{error}）。请刷新 SoundCraft 核对，勿直接重按。',)
             raise
 
+    def _playback_frame(self):
+        # The bundled DAW samples the project, output and both cursors in the
+        # same UI pass. Previous builds ignore the optional inspection flag.
+        identity, session, reply = self._session_identity(playback=True)
+        frame = session.get('gazedeck')
+        if isinstance(frame, dict):
+            model = self._validate_deck_playback(frame.get('decks'), session)
+        else:
+            model, reply = self._read_deck_playback(session)
+        return identity, session, model, reply
+
     def deck_playback(self):
-        if not self._lock.acquire(timeout=.2):
+        if not self._lock.acquire(timeout=SOUNDCRAFT_READ_LOCK_TIMEOUT):
             raise BridgeError('busy', 'SoundCraft 正在处理上一请求，请稍后重试', 503)
         try:
-            identity, session, _ = self._session_identity()
-            model, reply = self._read_deck_playback(session)
+            identity, _, model, reply = self._playback_frame()
             return self._public_deck_playback(identity, model, reply)
         finally:
             self._lock.release()
 
     def _set_deck_playback(self, params):
-        identity, session, _ = self._session_identity()
+        identity, session, model, _ = self._playback_frame()
         if (identity['projectPath'] != params['projectPath'] or identity['projectName'] != params['projectName']
                 or identity['trackIds'] != sorted(params['trackIds'])):
             raise BridgeError('project_changed', 'SoundCraft 工程或轨道已变化，请重新连接', 409)
-        model, _ = self._read_deck_playback(session)
         rows = {row['track']: row for row in model['tracks']}
         track, peer = params['track'], params['peer']
         if track not in rows or peer not in rows:
@@ -963,15 +1079,19 @@ class SoundCraftBridge:
         if (model['epoch'] != params['epoch'] or model['playing'] != params['expectedPlaying']
                 or rows[track]['paused'] != params['expectedPaused']):
             raise BridgeError('deck_playback_changed', '播放状态已变化，请读取当前状态后再操作', 409)
-        status = self.call('ui.inspect')['result']
+        frame = session.get('gazedeck') or {}
+        status = frame.get('status') or self.call('ui.inspect')['result']
         if not isinstance(status, dict) or status.get('audio_ready') is not True:
             raise BridgeError('deck_audio_not_ready', 'SoundCraft 音频输出尚未就绪，请检查播放设备', 409)
         starting = not params['paused'] and not model['playing']
         if starting:
-            self._prepare_transport_play({})
+            self._prepare_transport_play({}, deck_frame=(identity, session))
+        park = (frame.get('park_if_silent') is True and params['paused'] and model['playing']
+                and len(identity['trackIds']) == 2 and rows[peer]['paused'])
         reply = self.call('engine.execute', {'command': 'playback.deck.set', 'params': {
             'epoch': model['epoch'], 'track': track, 'peer': peer, 'paused': params['paused'],
             'expected_paused': params['expectedPaused'], 'expected_playing': params['expectedPlaying'],
+            **({'park_if_silent': True} if park else {}),
         }})
         try:
             result = self._validate_deck_playback(reply.get('result'), session)
@@ -979,14 +1099,19 @@ class SoundCraftBridge:
             expected[track] = params['paused']
             if starting:
                 expected[peer] = True
-            expected_playing = starting or model['playing']
+            expected_playing = (starting or model['playing']) and not park
             if (result['epoch'] != model['epoch'] or result['playing'] != expected_playing
                     or {row['track']: row['paused'] for row in result['tracks']} != expected):
                 raise BridgeError('deck_playback_not_confirmed', 'SoundCraft 未确认目标 Deck 状态，请刷新核对', 409)
             touched = {track, peer} if starting else {track}
             deadline = time.monotonic() + .8
+            # The control thread can now reply before the next audio buffer.
+            # Check that first buffer promptly, then back off on slower devices.
+            retry_delay = .008
             while True:
-                result, reply = self._read_deck_playback(session)
+                current, _, result, reply = self._playback_frame()
+                if current != identity:
+                    raise BridgeError('project_changed', '确认单轨播放时 SoundCraft 工程已变化，请重新连接', 409)
                 states = {row['track']: row['paused'] for row in result['tracks']}
                 if result['epoch'] != model['epoch'] or states != expected:
                     raise BridgeError('deck_playback_changed', '单轨播放期间工程或播放状态已变化，请重新连接', 409)
@@ -996,10 +1121,8 @@ class SoundCraftBridge:
                     break
                 if time.monotonic() >= deadline:
                     raise BridgeError('deck_playback_not_confirmed', '未收到 SoundCraft 音频引擎确认，请刷新核对', 409)
-                time.sleep(.04)
-            current, _, _ = self._session_identity()
-            if current != identity:
-                raise BridgeError('project_changed', '确认单轨播放时 SoundCraft 工程已变化，请重新连接', 409)
+                time.sleep(retry_delay)
+                retry_delay = min(.04, retry_delay * 2)
         except BridgeError as error:
             error.may_have_executed = True
             raise
@@ -1031,14 +1154,9 @@ class SoundCraftBridge:
             isinstance(row, dict) and row.get('loop') is not None for row in rate_tracks
         ):
             raise BridgeError('deck_load_rate_active', '请在「曲库与设置」取消全音轨循环以清除独立变速，再换曲', 409)
-        old_pin = self.loop_pin
         if self._pin_error:
             raise BridgeError('loop_config_invalid', '请先取消全音轨循环，再换曲', 409)
-        if old_pin:
-            current_pin = {**identity, 'start': 0, 'end': session.get('length_samples'),
-                           'sampleRate': session.get('sample_rate')}
-            if not self._same_pin(old_pin, current_pin):
-                raise BridgeError('project_changed', '原有固定循环与此工程不一致，请先取消全音轨循环', 409)
+        old_pin = self._session_loop(identity, session, strict=True)
         if 'sourceId' in params:
             sources = session.get('sources')
             source = next((row for row in sources
@@ -1178,6 +1296,26 @@ class SoundCraftBridge:
             error.may_have_executed = True
             raise
 
+    def _mix_session(self, detail='full'):
+        # The live cursors and output counter advance even if the document
+        # hasn't changed. Keep them out of the protected document comparison.
+        identity, session, _ = self._session_identity(detail, playback=True)
+        session = session.copy()
+        frame = session.pop('gazedeck', None)
+        status = frame.get('status') if isinstance(frame, dict) else None
+        if status is None:
+            status = self.call('ui.inspect')['result']
+        return identity, session, status
+
+    def _session_rates(self, identity, session):
+        # session.inspect and playback.rate.inspect use the same native
+        # snapshot. Older engines without it still need the separate request.
+        snapshot = session.get('playback_rates')
+        if not isinstance(snapshot, dict) or 'version' not in snapshot:
+            return self._rate_model(identity)[0]
+        tracks = [track['id'] for track in session['tracks'] if track.get('kind') == 'audio']
+        return self._validate_rate_model(snapshot, identity, tracks)
+
     def _rate_model(self, identity, tracks=None):
         try:
             reply = self.call('engine.execute', {'command': 'playback.rate.inspect',
@@ -1186,7 +1324,10 @@ class SoundCraftBridge:
             if error.code == 'engine_error' and 'unknown command' in str(error).lower():
                 raise BridgeError('rate_unsupported', '当前 SoundCraft 未提供音轨变速接口，请用 GazeDeck 扩展版启动', 409) from error
             raise
-        value = reply.get('result')
+        return self._validate_rate_model(reply.get('result'), identity, tracks), reply
+
+    @staticmethod
+    def _validate_rate_model(value, identity, tracks):
         if (not isinstance(value, dict) or value.get('version') != 1 or type(value.get('version')) is not int
                 or value.get('policy') != RATE_POLICY or value.get('min_rate') != .5 or value.get('max_rate') != 2
                 or not isinstance(value.get('epoch'), str) or not 0 < len(value['epoch']) <= 256
@@ -1201,7 +1342,7 @@ class SoundCraftBridge:
             seen.add(entry['track'])
         if tracks is not None and seen != set(tracks):
             raise BridgeError('invalid_rate_reply', 'SoundCraft 未返回全部目标音轨的变速状态', 502)
-        return value, reply
+        return value
 
     @staticmethod
     def _rate_actual(status, identity):
@@ -1223,7 +1364,24 @@ class SoundCraftBridge:
             out.append(copy.deepcopy(entry))
         return out
 
-    def _reset_runtime_loop_rates(self, identity, target_loop=None):
+    def _advance_audio_baseline_after_rate_clear(self, identity, session, old_epoch, new_epoch):
+        baseline = self._audio_reset_baseline
+        if (not baseline or baseline['epoch'] != old_epoch or baseline['projectKey'] != self._rate_project_key(identity)
+                or baseline['tracks'].keys() != {t['id'] for t in session['tracks'] if t.get('kind') == 'audio'}):
+            return
+        # Only our acknowledged rate clear may move the existing baseline to a new epoch.
+        # An external reopen, different file contents, or different tracks need a fresh capture.
+        try:
+            with Path(identity['projectPath']).open('rb') as stream:
+                digest = hashlib.sha256()
+                for chunk in iter(lambda: stream.read(65536), b''):
+                    digest.update(chunk)
+        except OSError:
+            return
+        if digest.hexdigest() == baseline['sha256']:
+            baseline['epoch'] = new_epoch
+
+    def _reset_runtime_loop_rates(self, identity, target_loop=None, *, expected_epoch=None):
         """Clear native independent wraps before changing the global loop policy.
 
         Only the explicit old-engine unsupported reply permits the legacy path.
@@ -1235,6 +1393,8 @@ class SoundCraftBridge:
             if error.code == 'rate_unsupported':
                 return None
             raise
+        if expected_epoch is not None and model['epoch'] != expected_epoch:
+            raise BridgeError('project_changed', 'SoundCraft 播放会话已变化，请重新连接', 409)
         configured = [entry for entry in model['tracks'] if entry['revision'] > 0]
         if not configured or target_loop is not None and all(entry['loop'] == target_loop for entry in configured):
             return None
@@ -1268,6 +1428,7 @@ class SoundCraftBridge:
                         or self._rate_invariants(readback) != invariants):
                     raise BridgeError('rate_clear_not_confirmed', '清除独立循环时工程或参数发生变化，请重新连接核对', 409, True)
                 if not actual and status.get('track_rates_epoch') == ack['epoch']:
+                    self._advance_audio_baseline_after_rate_clear(identity, readback, model['epoch'], ack['epoch'])
                     return {'epoch': ack['epoch'], 'trackIds': [entry['track'] for entry in configured], 'rate': 1,
                             'independentLoopCleared': True}
                 if attempt == 7:
@@ -1278,24 +1439,20 @@ class SoundCraftBridge:
             raise
 
     def rates(self):
-        if not self._lock.acquire(timeout=.2):
+        if not self._lock.acquire(timeout=SOUNDCRAFT_READ_LOCK_TIMEOUT):
             raise BridgeError('busy', 'SoundCraft 正在处理上一请求，请稍后重试', 503)
         try:
-            identity, session, _ = self._session_identity()
-            model, reply = self._rate_model(identity)
-            status = self.call('ui.inspect')['result']
-            actual = self._rate_actual(status, identity)
-            current, _, _ = self._session_identity()
+            identity, session, reply = self._session_identity()
+            model = self._session_rates(identity, session)
+            current, latest_session, status = self._mix_session('summary')
             if current != identity:
                 raise BridgeError('project_changed', '读取变速状态时工程已变化，请重新连接', 409)
-            latest, _ = self._rate_model(identity)
+            latest = self._session_rates(current, latest_session)
             if latest['epoch'] != model['epoch']:
                 raise BridgeError('project_changed', '读取变速状态时工程已重新打开，请重新连接', 409)
-            # A parameter update can legitimately arrive between these reads.
-            # Return its desired state with the separately labelled callback
-            # snapshot rather than falsely presenting the desired value as applied.
-            model = latest
-            return {**reply, 'result': self._public_rates(identity, model, status, actual, session)}
+            # Desired rates and actual callback rates can legitimately differ.
+            actual = self._rate_actual(status, current)
+            return {**reply, 'result': self._public_rates(current, latest, status, actual, latest_session)}
         finally:
             self._lock.release()
 
@@ -1303,9 +1460,9 @@ class SoundCraftBridge:
         device = status.get('audio_device') if isinstance(status.get('audio_device'), str) else ''
         length, rate = session.get('length_samples'), session.get('sample_rate')
         source_loop, origin = None, 'project'
-        if (self.loop_pin and all(self.loop_pin.get(key) == identity[key] for key in ('projectPath', 'projectName', 'trackIds'))
-                and self.loop_pin.get('sampleRate') == rate and self.loop_pin.get('end') == length):
-            source_loop, origin = {'start': self.loop_pin['start'], 'end': self.loop_pin['end']}, 'fixed_pin'
+        pin = self._session_loop(identity, session)
+        if pin:
+            source_loop, origin = {'start': pin['start'], 'end': pin['end']}, 'fixed_pin'
         selection = session.get('selection')
         if source_loop is None and isinstance(selection, dict):
             candidate = {key: selection.get(key) for key in ('start', 'end')}
@@ -1330,7 +1487,7 @@ class SoundCraftBridge:
                 'position': None if transport['playing'] else transport.get('position')}
 
     def _set_track_rate(self, params):
-        identity, session, _ = self._session_identity('full')
+        identity, session, status = self._mix_session()
         if any(params[key] != identity[key] for key in ('projectPath', 'projectName')) or sorted(params['trackIds']) != identity['trackIds']:
             raise BridgeError('project_changed', 'SoundCraft 工程或轨道已变化，请重新连接', 409)
         if session['transport'].get('recording') is True:
@@ -1338,7 +1495,7 @@ class SoundCraftBridge:
         length = session.get('length_samples')
         if type(length) is not int or not 0 < length <= MAX_SAFE_INTEGER or params['loop']['end'] > length:
             raise BridgeError('invalid_rate_loop', '独立音源循环范围超出当前工程内容范围', 409)
-        model, _ = self._rate_model(identity)
+        model = self._session_rates(identity, session)
         if model['epoch'] != params['epoch']:
             raise BridgeError('rate_changed', 'SoundCraft 工程已重新打开或变速会话已变化，请重新连接', 409)
         by_id = {entry['track']: entry for entry in model['tracks']}
@@ -1350,7 +1507,6 @@ class SoundCraftBridge:
             previous.append(copy.deepcopy(before))
             if before['revision'] == MAX_SAFE_INTEGER and (before['rate'] != update['rate'] or before['loop'] != params['loop']):
                 raise BridgeError('rate_version_exhausted', '音轨变速版本编号已超出网页精确范围，请重新打开工程后再连接', 409)
-        status = self.call('ui.inspect')['result']
         self._rate_actual(status, identity)  # Require the extended audio callback before any write.
         if status.get('audio_ready') is not True:
             raise BridgeError('rate_audio_unavailable', 'SoundCraft 尚无可用音频输出，未发送播放倍率修改；请检查音频设备', 409)
@@ -1377,9 +1533,8 @@ class SoundCraftBridge:
                     not isinstance(entry, dict) or entry != expected.get(entry.get('track')) for entry in ack['tracks']):
                 raise BridgeError('rate_not_confirmed', 'SoundCraft 倍率或版本回执不符；未自动重发', 502, True)
             for attempt in range(8):
-                current, readback, _ = self._session_identity('full')
-                after, _ = self._rate_model(identity)
-                status = self.call('ui.inspect')['result']
+                current, readback, status = self._mix_session()
+                after = self._session_rates(current, readback)
                 actual = self._rate_actual(status, identity)
                 if (current != identity or after['epoch'] != params['epoch'] or self._rate_invariants(readback) != invariants):
                     raise BridgeError('rate_not_confirmed', '工程、播放或循环选区在变速时变化，请重新连接核对', 409, True)
@@ -1467,13 +1622,12 @@ class SoundCraftBridge:
                 'audioDevice': status.get('audio_device') if isinstance(status.get('audio_device'), str) else ''}
 
     def effects(self):
-        if not self._lock.acquire(timeout=.2):
+        if not self._lock.acquire(timeout=SOUNDCRAFT_READ_LOCK_TIMEOUT):
             raise BridgeError('busy', 'SoundCraft 正在处理上一请求，请稍后重试', 503)
         try:
             identity, session, _ = self._session_identity('full')
             model, reply = self._effect_model(identity, session)
-            status = self.call('ui.inspect')['result']
-            current, latest_session, _ = self._session_identity('full')
+            current, latest_session, status = self._mix_session()
             if current != identity:
                 raise BridgeError('project_changed', '读取效果器时工程已变化，请重新连接', 409)
             latest, _ = self._effect_model(identity, latest_session)
@@ -1542,12 +1696,11 @@ class SoundCraftBridge:
             if (not row or not row['available'] or row['slot'] != update['slot'] or row['insert'] != update['expectedInsert']
                     or self._eq_slot(tracks[update['track']], update['slot']) != update['expectedInsert']):
                 raise BridgeError('effect_changed', '效果器插槽不可用或已在其他位置变化，请重新读取；未覆盖外部修改', 409)
-        rates, _ = self._rate_model(identity)
-        status = self.call('ui.inspect')['result']
+        rates = self._session_rates(identity, session)
+        current, preflight, status = self._mix_session()
         if not isinstance(status, dict) or status.get('audio_ready') is not True:
             raise BridgeError('effects_audio_unavailable', 'SoundCraft 尚无可用音频输出，未发送效果器修改；请检查音频设备', 409)
         invariants = self._effect_invariants(session, updates)
-        current, preflight, _ = self._session_identity('full')
         current_model, _ = self._effect_model(identity, preflight)
         if (current != identity or current_model != model or self._effect_invariants(preflight, updates) != invariants
                 or any(self._eq_slot(next(track for track in preflight['tracks'] if track['id'] == update['track']), update['slot'])
@@ -1613,10 +1766,9 @@ class SoundCraftBridge:
                 raise BridgeError('effect_not_confirmed', 'SoundCraft 效果器前后状态或变更列表不符；未自动重发', 502, True)
             ack_model = {key: copy.deepcopy(ack[key]) for key in ('version', 'epoch', 'definitions', 'tracks')}
             for attempt in range(3):
-                current, readback, _ = self._session_identity('full')
+                current, readback, status = self._mix_session()
                 after, _ = self._effect_model(identity, readback)
-                after_rates, _ = self._rate_model(identity)
-                status = self.call('ui.inspect')['result']
+                after_rates = self._session_rates(current, readback)
                 if (current != identity or after['epoch'] != params['epoch'] or after_rates != rates
                         or self._effect_invariants(readback, updates) != invariants
                         or not isinstance(status, dict) or status.get('audio_ready') is not True):
@@ -1740,13 +1892,12 @@ class SoundCraftBridge:
                 'audioDevice': status.get('audio_device') if isinstance(status.get('audio_device'), str) else ''}
 
     def tone(self):
-        if not self._lock.acquire(timeout=.2):
+        if not self._lock.acquire(timeout=SOUNDCRAFT_READ_LOCK_TIMEOUT):
             raise BridgeError('busy', 'SoundCraft 正在处理上一请求，请稍后重试', 503)
         try:
             identity, session, _ = self._session_identity('full')
             model, reply = self._tone_model(identity, session)
-            status = self.call('ui.inspect')['result']
-            current, session, _ = self._session_identity('full')
+            current, session, status = self._mix_session()
             latest, _ = self._tone_model(current, session)
             if current != identity or model['epoch'] != latest['epoch']:
                 raise BridgeError('project_changed', '读取音色时工程或会话已变化，请重新连接', 409)
@@ -1818,13 +1969,12 @@ class SoundCraftBridge:
                     raise BridgeError('tone_changed', '目标音轨不可用或插件参数已变化，请重新预览', 409)
         if any(not rows.get(track, {}).get('available') for track in targets):
             raise BridgeError('tone_changed', '目标音轨当前不允许修改音色', 409)
-        rates, _ = self._rate_model(identity)
+        rates = self._session_rates(identity, session)
         if rates['epoch'] != model['epoch']:
             raise BridgeError('tone_changed', '音色与播放会话标识不一致，请重新连接', 409)
-        status = self.call('ui.inspect')['result']
+        current, preflight, status = self._mix_session()
         if not isinstance(status, dict) or status.get('audio_ready') is not True:
             raise BridgeError('tone_audio_unavailable', 'SoundCraft 尚无可用音频输出，未应用预设', 409)
-        current, preflight, _ = self._session_identity('full')
         current_model, _ = self._tone_model(current, preflight)
         # Only natural elapsed playing time and bookkeeping may change during reads.
         if (current != identity or current_model != model
@@ -1843,10 +1993,9 @@ class SoundCraftBridge:
                     or (ack.get('receipt') is not None if restore or not ack['changed']
                         else not isinstance(ack.get('receipt'), str) or not 0 < len(ack['receipt']) <= 256)):
                 raise BridgeError('tone_not_confirmed', 'SoundCraft 音色事务回执无效，未自动重发', 502, True)
-            current, readback, _ = self._session_identity('full')
+            current, readback, status = self._mix_session()
             after, _ = self._tone_model(current, readback)
-            after_rates, _ = self._rate_model(current)
-            status = self.call('ui.inspect')['result']
+            after_rates = self._session_rates(current, readback)
             if (current != identity or after['epoch'] != params['epoch'] or rates != after_rates
                     or not isinstance(status, dict) or status.get('audio_ready') is not True):
                 raise BridgeError('tone_not_confirmed', '应用音色时工程、倍率或音频输出已变化，请重新连接核对', 409, True)
@@ -1922,13 +2071,12 @@ class SoundCraftBridge:
                 'audioDevice': status.get('audio_device') if isinstance(status.get('audio_device'), str) else ''}
 
     def levels(self):
-        if not self._lock.acquire(timeout=.2):
+        if not self._lock.acquire(timeout=SOUNDCRAFT_READ_LOCK_TIMEOUT):
             raise BridgeError('busy', 'SoundCraft 正在处理上一请求，请稍后重试', 503)
         try:
             identity, session, _ = self._session_identity('full')
             model, reply = self._level_model(identity, session)
-            status = self.call('ui.inspect')['result']
-            current, session, _ = self._session_identity('full')
+            current, session, status = self._mix_session()
             latest, _ = self._level_model(current, session)
             if current != identity or latest['epoch'] != model['epoch']:
                 raise BridgeError('project_changed', '读取联动音量时工程或会话已变化，请重新连接', 409)
@@ -2084,13 +2232,12 @@ class SoundCraftBridge:
             raise BridgeError('levels_changed', '所选音轨当前不允许修改音量，整批未发送', 409)
         if stored and any(abs(rows[track]['db'] - stored['after'][track]) > 1e-5 for track in targets):
             raise BridgeError('levels_changed', '本次调节后的音量已被外部修改，未覆盖外部数值', 409)
-        rates, _ = self._rate_model(identity)
+        rates = self._session_rates(identity, session)
         if rates['epoch'] != model['epoch']:
             raise BridgeError('levels_changed', '音量与播放会话标识不一致，请重新连接', 409)
-        status = self.call('ui.inspect')['result']
+        current, preflight, status = self._mix_session()
         if not isinstance(status, dict) or status.get('audio_ready') is not True:
             raise BridgeError('levels_audio_unavailable', 'SoundCraft 音频输出未就绪，未发送音量修改', 409)
-        current, preflight, _ = self._session_identity('full')
         current_model, _ = self._level_model(current, preflight)
         if (current != identity or current_model != model
                 or self._level_invariants(preflight, set()) != self._level_invariants(session, set())):
@@ -2113,10 +2260,9 @@ class SoundCraftBridge:
                     or not restore and receipt is not None and returned != receipt
                     or not restore and ack['changed'] and (not isinstance(returned,str) or not 0 < len(returned) <= 256)):
                 raise BridgeError('levels_not_confirmed', '联动音量凭据回执不一致，未重发', 502, True)
-            current, readback, _ = self._session_identity('full')
+            current, readback, status = self._mix_session()
             after, _ = self._level_model(current, readback)
-            after_rates, _ = self._rate_model(current)
-            status = self.call('ui.inspect')['result']
+            after_rates = self._session_rates(current, readback)
             if (current != identity or after['epoch'] != params['epoch'] or rates != after_rates
                     or not isinstance(status, dict) or status.get('audio_ready') is not True):
                 raise BridgeError('levels_not_confirmed', '调节时工程、倍率或音频输出已变化，请重新连接核对', 409, True)
@@ -2409,7 +2555,8 @@ class SoundCraftBridge:
 
     def call(self, method, params=None, *, timeout=None):
         # Serialize commands. Reject overload instead of accumulating stale slider values.
-        if not self._lock.acquire(timeout=0.2):
+        wait = SOUNDCRAFT_READ_LOCK_TIMEOUT if method in ('session.inspect', 'ui.inspect') else 0.2
+        if not self._lock.acquire(timeout=wait):
             raise BridgeError('busy', 'SoundCraft 正在处理上一请求，请稍后重试', 503)
         writing = False
         # Definitions and rate inspection are read-only even though dispatched
@@ -2717,7 +2864,32 @@ class Handler(SimpleHTTPRequestHandler):
                 detail = query.get('detail', ['summary'])[0]
                 if detail not in {'summary', 'full'}:
                     raise BridgeError('invalid_params', 'detail 必须是 summary 或 full')
-                result = self.server.soundcraft.call('session.inspect', {'detail': detail})
+                result = self.server.soundcraft.call('session.inspect', {'detail': detail, 'gazedeck': True})
+                if detail == 'full':
+                    session = result['result'] if isinstance(result.get('result'), dict) else {}
+                    self.server.catalog_snapshot = (session.get('path'), session.get('sources') or [])
+            elif url.path == '/api/soundcraft/song-metadata':
+                if url.query:
+                    raise BridgeError('invalid_params', '曲目信息查询不接受路径参数')
+                # Analyse only sources reported by the local engine. This independent
+                # request never takes the transport lock or delays opening the picker.
+                project, sources = self.server.catalog_snapshot
+                tracks = {}
+                if isinstance(project, str) and project and isinstance(sources, list):
+                    folder = Path(project).parent.resolve()
+                    for row in sources:
+                        if (not isinstance(row, dict) or type(row.get('id')) is not int or not row.get('loaded')
+                                or not isinstance(row.get('path'), str)):
+                            continue
+                        try:
+                            asset = (folder / row['path']).resolve()
+                        except (OSError, ValueError, RuntimeError):
+                            continue
+                        if asset.is_relative_to(folder) and asset.suffix.lower() in SONG_EXTENSIONS:
+                            tracks[str(row['id'])] = {'path': row['path'], 'frames': row.get('frames'),
+                                                       **song_metadata(asset)}
+                result = {'ok': True, 'result': {'projectPath': project, 'project': tracks,
+                           'library': self.server.soundcraft.song_library.metadata()}}
             elif url.path == '/api/soundcraft/rates':
                 if query:
                     raise BridgeError('invalid_params', '音轨倍率查询不接受额外参数')
@@ -2854,6 +3026,7 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = False
 
     def __init__(self, *args, soundcraft_port=SOUNDCRAFT_PORT, loop_pin_path=None, library_path=None, **kwargs):
+        self.catalog_snapshot = (None, [])
         self.soundcraft = SoundCraftBridge(soundcraft_port, pin_path=loop_pin_path, library_path=library_path)
         super().__init__(*args, **kwargs)
 

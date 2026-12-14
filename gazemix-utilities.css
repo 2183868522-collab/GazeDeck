@@ -1,0 +1,208 @@
+/* Startup settings readouts sit inside the etched windows of the shared instrument. */
+.deck-intro-lcd .mix-start-settings {
+  display: contents;
+}
+.deck-intro-lcd .mix-settings-return {
+  --x: 688; --y: 221; --w: 304; --h: 52;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-intro-lcd .mix-settings-return {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .48em;
+  padding: 0 .6em;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  color: #17232c;
+  font-family: inherit;
+  font-size: calc(21 * var(--intro-unit));
+  line-height: 1.15;
+  font-weight: 700;
+}
+.deck-intro-lcd .mix-settings-return svg { width: 1em; height: 1em; flex: none; }
+#tab-gazedeck.gazedeck-advanced.gazemix .deck-intro-lcd .mix-settings-return:not(:disabled):hover {
+  color: #123c57;
+  text-decoration: underline;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .mix-start-settings button:focus-visible {
+  outline: max(2px, calc(2 * var(--intro-unit))) solid var(--intro-mint);
+  outline-offset: 2px;
+}
+.deck-intro-lcd .mix-settings-title {
+  --x: 590; --y: 311; --w: 500; --h: 56;
+  display: grid;
+  place-items: center;
+}
+#tab-gazedeck.gazedeck-advanced .deck-intro-lcd .mix-settings-title {
+  font-size: calc(31 * var(--intro-unit));
+  line-height: 1.12;
+  letter-spacing: .02em;
+}
+.deck-intro-lcd .mix-settings-gestures { --x: 425; --y: 388; --w: 392; --h: 332; }
+.deck-intro-lcd .mix-settings-status { --x: 866; --y: 388; --w: 389; --h: 332; }
+.deck-intro-lcd .mix-settings-actions { --x: 534; --y: 752; --w: 612; --h: 48; }
+.deck-intro-lcd .mix-util-window {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: calc(8 * var(--intro-unit)) 0;
+  text-align: start;
+  line-height: 1.15;
+  color: var(--intro-ink);
+}
+#tab-gazedeck.gazedeck-advanced .deck-intro-lcd .mix-util-window h3 {
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  margin: 0;
+  padding: 0 0 calc(9 * var(--intro-unit));
+  border-bottom: 1px solid #8299a766;
+  color: var(--intro-mint);
+  font-size: calc(22 * var(--intro-unit));
+  font-weight: 700;
+  line-height: 1.2;
+}
+.deck-intro-lcd .mix-util-window h3::before {
+  content: "";
+  width: calc(4 * var(--intro-unit));
+  height: .85em;
+  border-radius: 1px;
+  background: currentColor;
+}
+.deck-intro-lcd :is(.mix-util-bindings,.mix-util-diagnostics) {
+  display: grid;
+  grid-auto-rows: 1fr;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.deck-intro-lcd :is(.mix-util-bindings > li,.mix-util-diagnostics > div) {
+  display: grid;
+  align-items: center;
+  gap: calc(10 * var(--intro-unit));
+  min-width: 0;
+  font-size: calc(18 * var(--intro-unit));
+  border-bottom: 1px solid #8299a739;
+}
+.deck-intro-lcd :is(.mix-util-bindings > li,.mix-util-diagnostics > div):last-child { border-bottom: 0; }
+.deck-intro-lcd .mix-util-bindings > li { grid-template-columns: 1.5em minmax(0,1fr) minmax(0,33%); }
+.deck-intro-lcd .mix-util-diagnostics > div { grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); }
+.deck-intro-lcd .mix-util-symbol {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border: 1px solid #7998ac88;
+  border-radius: 4px;
+  color: var(--intro-mint);
+  background: #a8cbe30e;
+}
+.deck-intro-lcd .mix-util-bindings small {
+  display: block;
+  margin-top: .1em;
+  color: var(--intro-muted);
+  font-size: .81em;
+}
+.deck-intro-lcd .mix-util-diagnostics dt { color: var(--intro-muted); }
+.deck-intro-lcd :is(.mix-util-diagnostics dd,.mix-util-bindings output) {
+  min-width: 0;
+  margin: 0;
+  color: var(--intro-muted);
+  font-weight: 650;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.deck-intro-lcd .mix-util-diagnostics dd[data-mix-diagnostic=user] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deck-intro-lcd .mix-start-settings [data-ready=true] { color: var(--intro-mint); }
+.deck-intro-lcd .mix-util-diagnostics dd[data-mix-diagnostic=samples] {
+  font-family: var(--intro-mono);
+  font-size: 1.25em;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width:760px) {
+  .deck-intro-lcd .mix-start-settings {
+    display: grid;
+    gap: 9px;
+    min-width: 0;
+  }
+  #tab-gazedeck.gazedeck-advanced.gazemix .deck-intro-lcd .mix-settings-return {
+    justify-self: center;
+    min-height: 40px;
+    padding: 0 14px;
+    background: #c1cdd6;
+    font-size: 16px;
+  }
+  #tab-gazedeck.gazedeck-advanced .deck-intro-lcd .mix-settings-title {
+    padding: 6px;
+    font-size: 24px;
+    color: #17232c;
+  }
+  .deck-intro-lcd .mix-util-window {
+    padding: 14px 16px;
+    background: var(--intro-panel);
+    border: 1px solid #63727e;
+    border-radius: 12px;
+  }
+  #tab-gazedeck.gazedeck-advanced .deck-intro-lcd .mix-util-window h3 { font-size: 18px; }
+  .deck-intro-lcd :is(.mix-util-bindings > li,.mix-util-diagnostics > div) {
+    min-height: 44px;
+    padding-block: 4px;
+    font-size: 15px;
+  }
+}
+
+#tab-gazedeck.gazedeck-advanced.gazemix :is(.mix-util-drawer,#deckSoundCraft) {
+  background: linear-gradient(158deg, var(--p-chrome-hi,#35414C), var(--p-chrome-lo,#2D3239));
+  border-color: var(--p-chrome-border,#687D8C);
+  border-top-color: var(--accent);
+  box-shadow: inset 0 1px #ffffff12, 0 16px 50px #0008;
+  scrollbar-width: thin;
+  scrollbar-color: var(--p-lip,#8495A1) var(--p-surface-well,#23282E);
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .mix-util-drawer { border-radius: 12px 25px 25px 12px; }
+#tab-gazedeck.gazedeck-advanced.gazemix .mix-util-drawer:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+#tab-gazedeck.gazemix .mix-util-drawer > * { flex-shrink: 0; }
+#tab-gazedeck.gazemix .mix-util-drawer > .hint { margin: 0; }
+#tab-gazedeck.gazemix .mix-util-drawer > label { order: 2; color: var(--muted); }
+#tab-gazedeck.gazemix .mix-util-drawer-group {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: 7px;
+  padding: 10px 12px;
+  background: var(--p-surface-well,#23282E);
+  border: 1px solid var(--p-surface-border,#586976);
+  border-radius: 8px;
+}
+#tab-gazedeck.gazemix .mix-util-drawer-group h4 {
+  width: 100%;
+  padding-bottom: 6px;
+  margin: 0;
+  color: var(--p-ink-a,var(--deck-a-color));
+  font-size: 14px;
+  border-bottom: 1px solid var(--p-surface-border,#586976);
+}
+#tab-gazedeck.gazemix .mix-util-drawer :is(p,summary) { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+#tab-gazedeck.gazemix .mix-util-drawer-group :is(p,details) { margin: 0; }
+#tab-gazedeck.gazemix .mix-util-drawer-group :is(fieldset,section,details) { width: 100%; min-width: 0; }
+#tab-gazedeck.gazemix .mix-util-drawer-group summary { cursor: pointer; }
+#tab-gazedeck.gazemix .mix-util-drawer-group details[open] > summary { margin-bottom: 7px; }
+#tab-gazedeck.gazedeck-advanced.gazemix #deckSoundCraft :is(.sc-project,.sc-eye,.sc-formal,.sc-result) {
+  background: var(--p-surface-well,#23282E);
+  border-color: var(--p-surface-border,#586976);
+  box-shadow: inset 0 2px 6px #0006;
+}
+#tab-gazedeck.gazemix #deckSoundCraft :is(.sc-title,.sc-formal h3) { color: var(--p-title,var(--text)); }

@@ -3,10 +3,13 @@
 import { normalise } from './baseline.js';
 import { FEATURE_NAMES } from './features.js';
 import { GestureClassifier, REST_LABEL, resample } from './classifier.js';
+import { withdrawnSources } from './withdrawn-source.js';
 
 export const QUICK_LABELS = Object.freeze([REST_LABEL, '长眨', '双眨', '左看', '右看', '上看', '下看']);
 export const QUICK_FORMAT = 'gazedeck-quick-model/v1';
 export const RETIRED_BUNDLED_QUICK_MODEL_ID = 'builtin-quick-model-v1';
+// Keep custom versions selected. Only the previous factory model is upgraded.
+export const PREVIOUS_QUICK_MODEL_ID = 'builtin-quick-model-v2';
 const SEQUENCE_LENGTH = 20;
 const MAX_PROTOTYPES_PER_LABEL = 24;
 const SETTINGS_TO_COMPARE = Object.freeze([
@@ -50,7 +53,7 @@ function preparedSample(profile, sample, index) {
 }
 
 export function datasetFromProfile(profile, previous = null) {
-  if (!profile?.id || !Array.isArray(profile.samples)) return null;
+  if (!profile?.id || withdrawnSources.has(profile.id) || !Array.isArray(profile.samples)) return null;
   const samples = profile.samples.map((sample, index) => preparedSample(profile, sample, index)).filter(Boolean);
   const labels = [...new Set(samples.map(sample => sample.label))];
   const mappings = Object.fromEntries(labels.map(label => [label,
@@ -80,7 +83,7 @@ export function syncProfileDatasets(state, profiles, selectedIds = null) {
 export function collectIncludedSamples(datasets) {
   const included = [];
   for (const dataset of datasets || []) {
-    if (!dataset?.enabled) continue;
+    if (!dataset?.enabled || withdrawnSources.has(dataset.id)) continue;
     for (const sample of dataset.samples || []) {
       const label = dataset.mappings?.[sample.label];
       if (!QUICK_LABELS.includes(label) || !validSequence(sample.frames)
@@ -194,8 +197,18 @@ export function buildQuickCandidate(datasets) {
   };
 }
 
+function withdrawnVersion(version) {
+  return version?.id === RETIRED_BUNDLED_QUICK_MODEL_ID
+    || (Array.isArray(version?.sourceUserIds) && version.sourceUserIds.some(withdrawnSources.has));
+}
+
+export function containsWithdrawnSource(value) {
+  return Array.isArray(value?.datasets) && value.datasets.some(d => withdrawnSources.has(d?.id))
+    || Array.isArray(value?.versions) && value.versions.some(withdrawnVersion) || withdrawnVersion(value?.candidate);
+}
+
 export function validQuickVersion(version) {
-  return !!version && typeof version.id === 'string' && Array.isArray(version.model)
+  return !!version && !withdrawnVersion(version) && typeof version.id === 'string' && Array.isArray(version.model)
     && version.model.length > 0 && version.model.length <= QUICK_LABELS.length * MAX_PROTOTYPES_PER_LABEL
     && version.model.every(sample => QUICK_LABELS.includes(sample.label)
       && validSequence(sample.frames) && Number.isFinite(sample.durationMs) && sample.durationMs > 0)
@@ -209,7 +222,7 @@ export function validateQuickState(value) {
   if (!value || value.format !== QUICK_FORMAT || !Array.isArray(value.datasets)
     || !Array.isArray(value.versions)) throw new Error('快捷模型数据包格式不受支持');
   const state = emptyQuickState();
-  state.datasets = value.datasets.filter(dataset => dataset && typeof dataset.id === 'string'
+  state.datasets = value.datasets.filter(dataset => dataset && typeof dataset.id === 'string' && !withdrawnSources.has(dataset.id)
     && Array.isArray(dataset.samples)).map(dataset => ({
       id: dataset.id, name: String(dataset.name || '未命名用户'), enabled: dataset.enabled !== false,
       syncedAt: Number(dataset.syncedAt) || 0, sourceCount: Number(dataset.sourceCount) || 0,
@@ -231,32 +244,35 @@ export function installBundledQuickState(currentValue, bundledValue) {
   const current = validateQuickState(currentValue);
   const bundled = validateQuickState(bundledValue);
   if (!bundled.activeVersionId || !bundled.initialVersionId || bundled.versions.length !== 1
+    || !Array.isArray(bundled.versions[0].sourceUserIds)
     || !bundled.datasets.length) throw new Error('内置快捷模型缺少初始版本或来源数据');
-  // Replace the retired built-in version even for existing browsers. A custom active
-  // version stays selected; only the shipped starting point is changed.
-  if (current.versions.some(version => version.id === RETIRED_BUNDLED_QUICK_MODEL_ID)
-    && bundled.activeVersionId !== RETIRED_BUNDLED_QUICK_MODEL_ID) {
-    const versions = current.versions.filter(version => version.id !== RETIRED_BUNDLED_QUICK_MODEL_ID);
-    const existingVersions = new Set(versions.map(version => version.id));
-    const existingDatasets = new Set(current.datasets.map(dataset => dataset.id));
-    return validateQuickState({
-      ...current,
-      datasets: [...bundled.datasets.filter(dataset => !existingDatasets.has(dataset.id)), ...current.datasets],
-      versions: [...bundled.versions.filter(version => !existingVersions.has(version.id)), ...versions],
-      activeVersionId: !current.activeVersionId || current.activeVersionId === RETIRED_BUNDLED_QUICK_MODEL_ID
-        ? bundled.activeVersionId : current.activeVersionId,
-      initialVersionId: !current.initialVersionId || current.initialVersionId === RETIRED_BUNDLED_QUICK_MODEL_ID
-        ? bundled.initialVersionId : current.initialVersionId,
-    });
+  const upgrade = current.activeVersionId === PREVIOUS_QUICK_MODEL_ID && bundled.activeVersionId !== PREVIOUS_QUICK_MODEL_ID;
+  if (current.activeVersionId && !upgrade && !containsWithdrawnSource(currentValue)) return current;
+  if (upgrade) {
+    current.versions = current.versions.filter(v => v.id !== PREVIOUS_QUICK_MODEL_ID);
+    current.activeVersionId = null;
+    if (current.initialVersionId === PREVIOUS_QUICK_MODEL_ID) current.initialVersionId = null;
   }
-  if (current.activeVersionId) return current;
-  const existingDatasets = new Set(current.datasets.map(dataset => dataset.id));
-  const existingVersions = new Set(current.versions.map(version => version.id));
+  // The bundled recordings can be identical to a local archive with different
+  // anonymous IDs. Keep its names, selections and mappings without adding a second copy.
+  const signature = d => JSON.stringify(d.samples.map(s => [d.mappings[s.label], s.durationMs, s.frames]));
+  const localBySignature = new Map(current.datasets.map(d => [signature(d), d.id]));
+  const ids = new Set(current.datasets.map(d => d.id));
+  const aliases = new Map();
+  const added = [];
+  for (const dataset of bundled.datasets) {
+    if (ids.has(dataset.id)) continue;
+    const equivalent = localBySignature.size && localBySignature.get(signature(dataset));
+    if (equivalent) aliases.set(dataset.id, equivalent);
+    else added.push(dataset);
+  }
+  const replacement = { ...bundled.versions[0],
+    sourceUserIds: bundled.versions[0].sourceUserIds.map(id => aliases.get(id) ?? id) };
   return validateQuickState({
     ...current,
-    datasets: [...bundled.datasets.filter(dataset => !existingDatasets.has(dataset.id)), ...current.datasets],
-    versions: [...bundled.versions.filter(version => !existingVersions.has(version.id)), ...current.versions],
-    activeVersionId: bundled.activeVersionId,
+    datasets: [...added, ...current.datasets],
+    versions: current.versions.some(v => v.id === replacement.id) ? current.versions : [replacement, ...current.versions],
+    activeVersionId: current.activeVersionId || bundled.activeVersionId,
     initialVersionId: current.initialVersionId || bundled.initialVersionId,
   });
 }

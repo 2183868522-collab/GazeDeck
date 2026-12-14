@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="354 790 262 54" preserveAspectRatio="none">
+  <path d="M369 792H601Q614 792 612 800L606 832Q604 839 594 839H376Q366 839 364 832L358 800Q356 792 369 792Z" fill="#060e11" stroke="#060e11" stroke-width="2" transform="translate(0 2)" />
+  <path d="M369 792H601Q614 792 612 800L606 832Q604 839 594 839H376Q366 839 364 832L358 800Q356 792 369 792Z" fill="#4d718b" stroke="#4d635e" stroke-width="1.3" />
+  <path d="M372 795.5H598" fill="none" stroke="#f2f2ec" stroke-opacity=".12" />
+</svg>

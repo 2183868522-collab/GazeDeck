@@ -1,0 +1,59 @@
+/* The background is a single persistent stage behind the rotating views. */
+#tab-gazedeck.gazedeck-advanced.gazemix #deckStageBackdrop {
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  --p-ink-a:#A8CBE3;
+  --p-ink-b:#E9DAFB;
+  overflow:hidden;
+  pointer-events:none;
+  background:radial-gradient(ellipse at 50% 48%, transparent 28%, #D7E0E66e 100%);
+}
+
+#tab-gazedeck.gazedeck-advanced.gazemix #deckStageBackdrop:empty { display:none; }
+
+#deckStageBackdrop::before,
+#deckStageBackdrop::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+}
+
+#deckStageBackdrop::before {
+  inset:0;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='7'%3E%3Crect x='1' y='2' width='5' height='2' rx='.35' fill='%235B7283' fill-opacity='.1'/%3E%3C/svg%3E");
+  mask-image:radial-gradient(ellipse at center, transparent 28%, #000 67%, #0008 100%);
+}
+
+#deckStageBackdrop::after {
+  inset:0;
+  background:
+    radial-gradient(ellipse 36% 58% at 10% 50%, color-mix(in srgb, var(--p-ink-a, #A8CBE3) 20%, transparent), transparent 86%) 0% 0 / 140% 100% no-repeat,
+    radial-gradient(ellipse 35% 58% at 90% 50%, color-mix(in srgb, var(--p-ink-b, #E9DAFB) 18%, transparent), transparent 86%) 100% 0 / 140% 100% no-repeat;
+  mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='7'%3E%3Crect x='1' y='2' width='5' height='2' rx='.35' fill='black'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at center, transparent 24%, #000 66%, #0009 100%);
+  mask-composite:intersect;
+  animation:gazemix-stage-glint 12s ease-in-out infinite alternate;
+}
+
+#deckStageBackdrop[data-spectrum-audio]::after { opacity:.36; }
+
+#deckStageBackdrop > .mix-spectrum-backdrop {
+  position:absolute;
+  inset:0;
+  display:block;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+  opacity:.76;
+}
+
+@keyframes gazemix-stage-glint {
+  0% { background-position:0% 0%, 100% 0%; }
+  100% { background-position:72% 0%, 28% 0%; }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  #deckStageBackdrop::after { animation:none; }
+}

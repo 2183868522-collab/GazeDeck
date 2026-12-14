@@ -122,6 +122,14 @@ function translateTree(root) {
 
 function syncSelectors() {
   for (const select of document.querySelectorAll('[data-language-select]')) select.value = language;
+  for (const button of document.querySelectorAll('[data-language-toggle]')) {
+    const label = button.querySelector('span');
+    const next = language === 'en' ? '简体中文' : 'English';
+    if (label.textContent !== next) label.textContent = next;
+    const hint = language === 'en' ? '切换至简体中文' : 'Switch to English';
+    if (button.getAttribute('aria-label') !== hint) button.setAttribute('aria-label', hint);
+    if (button.title !== hint) button.title = hint;
+  }
 }
 
 function applyLanguage() {
@@ -154,11 +162,16 @@ export function installLanguageSwitch() {
     subtree: true, childList: true, characterData: true, attributes: true,
     attributeFilter: ATTRIBUTES,
   });
-  document.addEventListener('change', event => {
-    if (!event.target.matches?.('[data-language-select]')) return;
-    language = event.target.value === 'en' ? 'en' : 'zh-CN';
+  function selectLanguage(next) {
+    language = next === 'en' ? 'en' : 'zh-CN';
     try { localStorage.setItem(KEY, language); } catch { /* private browsing */ }
     applyLanguage();
+  }
+  document.addEventListener('change', event => {
+    if (event.target.matches?.('[data-language-select]')) selectLanguage(event.target.value);
+  });
+  document.addEventListener('click', event => {
+    if (event.target.closest?.('[data-language-toggle]')) selectLanguage(language === 'en' ? 'zh-CN' : 'en');
   });
   applyLanguage();
 }

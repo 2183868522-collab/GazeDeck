@@ -1,5 +1,6 @@
 import { GazeSliderController, gazeSignal } from './gaze-slider.js';
 import { EFFECTS, EFFECT_LABELS, effectTarget, effectInsertKey } from './soundcraft-effects-client.js';
+import { mountAdjustmentPopup, bindAdjustmentReadout } from './gazemix-adjustment-popup.js';
 
 const finite=value=>typeof value==='number' && Number.isFinite(value);
 const clamp=value=>Math.max(0,Math.min(100,value));
@@ -13,18 +14,19 @@ const insertsKey=track=>JSON.stringify([track?.kind,track?.inactive,track?.autom
 export function mountSoundCraftEffects(root,{client,effects,environment,eyesEnabled,onEnableEyes,onResult,onState,onError,now=()=>performance.now()}) {
   let session=null,generation=0;
   const q=id=>root.querySelector(`#${id}`);
-  root.innerHTML=`<div class="sc-volume-card">
-    <span class="eyebrow">SoundCraft · 声音与效果 · 原生效果强度</span>
-    <h2 id="scFxTitle"></h2><p id="scFxOriginal" class="muted"></p>
-    <div class="sc-live-values"><div>待提交湿／干比例<strong id="scFxValue" style="font-size:24px;white-space:pre-line"></strong></div></div>
-    <p id="scFxState" class="muted"></p>
-    <input id="scFxRange" type="range" min="0" max="100" step="any" aria-label="SoundCraft 效果强度草稿" style="width:100%">
-    <p id="scFxStatus" role="status" aria-live="polite"></p>
-    <button id="scFxEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
-    <p>左右视线连续调整 0–100% 湿／干比例草稿，回中央停止；下看提交后生效。上看恢复打开时各轨强度并保持弹窗；下看提交一次并关闭。长眨观察／恢复，双眨或 Esc 放弃草稿。</p>
-    <div class="row sc-live-actions"><button id="scFxLess">−1%</button><button id="scFxMore">+1%</button><button id="scFxRestore">上看 · 恢复打开时强度</button><button id="scFxKeep" class="primary">下看 · 提交并关闭</button><button id="scFxObserve">进入观察模式</button><button id="scFxDiscard">放弃调节</button></div>
-    <p class="muted">仅改变所选原生效果的湿／干比例，保持各轨效果开关状态。A/B 原值不同则分别显示；首次左右或手动调节后采用共同的绝对强度。草稿、放弃和超时均不发送修改，不改变循环或播放位置。</p>
-  </div>`;
+  const view=mountAdjustmentPopup(root,{
+    kind:'fx',
+    heading:'<span class="eyebrow">SoundCraft · 原生效果器 · 强度草稿</span><h2 id="scFxTitle"></h2>',
+    range:'<input id="scFxRange" type="range" min="0" max="100" step="any" aria-label="SoundCraft 效果强度草稿" style="width:100%">',
+    source:'<span id="scFxValue" hidden data-i18n-skip></span>',
+    status:`<p id="scFxOriginal" hidden></p><p id="scFxState" hidden></p>
+      <p id="scFxStatus" role="status" aria-live="polite"></p>
+      <button id="scFxEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
+      <p class="muted">仅改变所选效果的强度；各轨开关状态保持。原值不同则分别显示，首次调节后采用共同绝对强度。草稿、放弃和超时不发送修改。</p>`,
+    actions:'<button id="scFxLess">−1%</button><button id="scFxMore">+1%</button><button id="scFxRestore">上看 · 恢复打开时强度</button><button id="scFxKeep" class="primary">下看 · 提交并关闭</button><button id="scFxObserve">进入观察模式</button><button id="scFxDiscard">放弃调节</button>',
+    railTitle:'效果强度草稿',railHint:'左看降低 · 右看提高 · 回中央停止',
+  });
+  const range=q('scFxRange'),readout=bindAdjustmentReadout(range,q('scFxValue'));
   function report(gesture,message,executed,source='手动操作') {
     onResult?.(gesture,{executed,feedback:true,message,from:'SoundCraft 原生效果',to:'SoundCraft 原生效果'},source);
   }
@@ -48,7 +50,7 @@ export function mountSoundCraftEffects(root,{client,effects,environment,eyesEnab
     if(!eyesEnabled())return '尚未开启本区眼动真实控制；请点击下方「开启本区眼动真实控制」';
     if(!e.camera)return '摄像头未运行或视频流暂不可用，请检查摄像头';
     if(!e.baseline)return '静息校准未就绪，请先完成或选择已有的静息校准环境';
-    if(e.sliderSettings?.enabled===false)return '视线滑块已在⑤设置中关闭，请启用「连续滑块控制」';
+    if(e.sliderSettings?.enabled===false)return '视线滑块已在②设置中关闭，请启用「连续滑块控制」';
     if(!e.calibration)return '当前环境的滑块左右标尺未就绪，请在①校准与录制的第4步完成校准';
     if(e.calibration!==s.calibration || !s.controller)return '滑块校准环境已变化，请关闭后重新打开此弹窗';
     return '';
@@ -56,12 +58,27 @@ export function mountSoundCraftEffects(root,{client,effects,environment,eyesEnab
   const label=(s,target)=>`${s.names.get(target.track)} ${percent(target.amount)}`;
   function render() {
     const s=session;root.classList.toggle('hidden',!s);if(!s)return;
-    q('scFxTitle').textContent=`${s.trackIds.length===2?'Deck A/B':s.names.get(s.trackIds[0])} · ${EFFECT_LABELS[s.effect]}强度`;
+    q('scFxTitle').textContent=`${EFFECT_LABELS[s.effect]}强度`;
     q('scFxOriginal').textContent=`固定目标 ID ${s.trackIds.join(' / ')} · 打开时：${s.originalTargets.map(target=>label(s,target)).join(' ｜ ')}`;
-    q('scFxValue').textContent=s.targets.map(target=>label(s,target)).join('\n');
+    q('scFxValue').textContent=s.mixed?'混合原值':`${Number(s.value.toFixed(1))}%`;
+    range.setAttribute('aria-valuetext',s.targets.map(target=>label(s,target)).join(' · '));
+    readout?.sync?.();
     q('scFxState').textContent=s.originalTargets.map(target=>`${s.names.get(target.track)}：${target.enabled?'开启':'关闭，修改强度不会自动开启'}`).join(' ｜ ')
       +(s.mixed?' · 当前原值不同；首次调整后两轨采用相同强度':'');
-    q('scFxRange').value=s.value;q('scFxRange').disabled=s.finishing || s.observing || !!s.error;
+    range.value=s.value;range.disabled=s.finishing || s.observing || !!s.error;
+    view.update({
+      scope:s.scope|| (s.trackIds.length===2?'AB':null),trackNames:s.trackIds.map(id=>s.names.get(id)),
+      rows:s.originalTargets.map((original,i)=>{
+        const target=s.targets[i],deck=s.trackIds.length===2?(i?'B':'A'):s.scope;
+        return {deck,name:s.names.get(original.track),
+          detail:`${EFFECT_LABELS[s.effect]}${original.enabled?'已开启':'已旁路'} · 开关状态保持`,
+          values:[{label:'打开时强度',value:String(Number((original.amount*100).toFixed(1))),unit:'%',tone:'initial'},
+            {label:s.mixed?'当前各轨草稿':'当前共同草稿',value:String(Number((target.amount*100).toFixed(1))),unit:'%',tone:'draft'}]};
+      }),
+      ticks:[{position:0,label:'0%'},{position:.25,label:'25'},{position:.5,label:'50'},{position:.75,label:'75'},{position:1,label:'100%'}],
+      state:s.error?'error':s.observing?'observing':'draft',
+      railTitle:'效果强度草稿 · 0～100%',railHint:'左看降低 · 右看提高 · 回中央停止',
+    });
     q('scFxStatus').textContent=s.status;
     q('scFxEnableEyes').classList.toggle('hidden',eyesEnabled() || !onEnableEyes);
     q('scFxEnableEyes').disabled=s.finishing || !!s.error || !client.connected;
@@ -149,7 +166,7 @@ export function mountSoundCraftEffects(root,{client,effects,environment,eyesEnab
   render();
   return {
     isOpen:()=>!!session,
-    open(trackIds,effect) {
+    open(trackIds,effect,scope=null) {
       if(session)return false;
       const snapshot=effects.snapshot;
       if(!client.connected || !snapshot || !snapshot.epoch || snapshot.projectKey!==client.snapshot?.projectKey
@@ -163,7 +180,7 @@ export function mountSoundCraftEffects(root,{client,effects,environment,eyesEnab
         return {track,enabled:target.enabled,amount:target.amount};
       });
       const e=environment(),settings=e.sliderSettings||{},originalValue=originalTargets.reduce((sum,target)=>sum+target.amount*100,0)/originalTargets.length;
-      const s={trackIds:[...trackIds],effect,projectKey:snapshot.projectKey,epoch:snapshot.epoch,openingSnapshot:structuredClone(snapshot),
+      const s={trackIds:[...trackIds],effect,scope,projectKey:snapshot.projectKey,epoch:snapshot.epoch,openingSnapshot:structuredClone(snapshot),
         coreGeneration:client._generation,coreBinding:client._binding,
         coreStates:new Map(trackIds.map(id=>[id,insertsKey(client.snapshot.tracks.find(track=>track.id===id))])),
         names:new Map(trackIds.map(id=>[id,client.snapshot.tracks.find(track=>track.id===id)?.name||`音轨 ${id}`])),

@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="352 566 976 107" preserveAspectRatio="none">
+  <defs>
+    <filter id="gazemix-contact-soften" x="-8%" y="-25%" width="116%" height="150%">
+      <feGaussianBlur stdDeviation="1" />
+    </filter>
+    <linearGradient id="gazemix-cut-slope-b" x1="12%" x2="18%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#0d0f11" stop-opacity="1" />
+      <stop offset="30%" stop-color="#191c20" stop-opacity="1" />
+      <stop offset="72%" stop-color="#33383e" stop-opacity="1" />
+      <stop offset="100%" stop-color="#6a7378" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="gazemix-glass-edge-b" x1="0%" x2="0%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#25282b" stop-opacity=".92" />
+      <stop offset="36%" stop-color="#383d42" stop-opacity=".64" />
+      <stop offset="76%" stop-color="#51585c" stop-opacity=".24" />
+      <stop offset="100%" stop-color="#778186" stop-opacity=".42" />
+    </linearGradient>
+    <pattern id="gazemix-lcd-matrix" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="3" height="3" fill="#ffffff" fill-opacity=".015" />
+    </pattern>
+  </defs>
+  <path d="M366 570H1314Q1324 570 1324 580V659Q1324 669 1314 669H366Q356 669 356 659V580Q356 570 366 570Z" fill="none" stroke="#060a0c" stroke-width="6" stroke-opacity=".78" />
+  <path d="M366 570H1314Q1324 570 1324 580V659Q1324 669 1314 669H366Q356 669 356 659V580Q356 570 366 570Z" fill="#312d38" stroke="url(#gazemix-cut-slope-b)" stroke-width="2.6" stroke-opacity=".76" />
+  <path d="M366 570H1314Q1324 570 1324 580V659Q1324 669 1314 669H366Q356 669 356 659V580Q356 570 366 570Z" fill="url(#gazemix-lcd-matrix)" />
+  <path d="M366 572H1314Q1322 572 1322 580V659Q1322 667 1314 667H366Q358 667 358 659V580Q358 572 366 572Z" fill="none" stroke="url(#gazemix-glass-edge-b)" stroke-width="2.3" filter="url(#gazemix-contact-soften)" />
+</svg>

@@ -2,10 +2,10 @@
 
 ## Published package
 
-`data/quick-model-default.v1.json` uses format `gazedeck-quick-model/v1`; its active and initial model are `builtin-quick-model-v2`. The format filename does not mean the retired model version is distributed.
+`data/quick-model-default.v1.json` uses format `gazedeck-quick-model/v1`; its active and initial model are `builtin-quick-model-v3`. The format filename does not mean the retired model version is distributed.
 
-- 14 generic source sets, named `builtin-source-01` through `builtin-source-14`.
-- 837 normalized/resampled numerical source samples, with generic sample keys, labels and durations.
+- 15 generic source sets. The first 14 keep their public IDs and the new set uses slot 16. The retired slot 15 is not reused.
+- 846 normalized/resampled numerical source samples, with generic sample keys, labels and durations.
 - 168 active temporal templates: 24 each for Look Left, Look Right, Look Up, Look Down, Long Blink, Double Blink and Natural.
 - 20 frames per sequence, 25 numeric features per frame.
 - Classifier configuration: resample length 20, DTW band 3, k = 3, rejection factor 2, duration weight 1.
@@ -13,15 +13,21 @@
 
 Labels and generic source display names retain their Chinese internal representation for compatibility with the existing code; the English UI translates them. Source-set count must not be interpreted as the number of distinct research participants. The old removed source and its seven-template contribution are not retained in this active package.
 
-The project owner explicitly authorized public distribution of the model and 837 de-identified feature samples. This release does not claim that code alone can verify consent documentation or establish the provenance of every historical recording. No third-party research dataset is identified as a source of this package. Any future dataset addition requires its own authorization and license review.
+The project owner explicitly authorized public distribution of the model and 846 de-identified feature samples. This release does not claim that code alone can verify consent documentation or establish the provenance of every historical recording. No third-party research dataset is identified as a source of this package. Any future dataset addition requires its own authorization and license review.
 
 ## Removed or excluded
 
 No raw participant face/eye images, webcam videos, personal profile exports, full individual baseline records, names, emails, device labels, private user IDs, local filesystem paths, imported music, private SoundCraft projects, credentials, caches, local runtime installations or old Git history are intentionally included. Generic source/sample IDs replace personal labels; sample session IDs are empty and synchronization timestamps are zero.
 
-The release is prepared in an independent directory and starts a new Git history. This avoids carrying historical private files from earlier development repositories. Third-party test fixtures may contain generic paths such as `/home/u`; MediaPipe generated code uses a virtual Emscripten home directory. These are not participant machine paths.
+The source release is staged separately from personal archives and development backups. Withdrawn records are filtered using a digest. Empty profiles do not contribute any samples. Third-party test fixtures may contain generic paths such as `/home/u`; MediaPipe generated code uses a virtual Emscripten home directory. These are not participant machine paths.
 
 De-identified derived eye features are still potentially linkable data, not guaranteed anonymous data. The data reuse license remains pending; public availability does not authorize unrestricted redistribution or reuse. No facial photographs are provided as sample inputs.
+
+## Quick Experience v3
+
+The same bundled model is used by both packages. The earlier 837 samples were matched against active profiles. Nine additional valid examples were included from one further source, with personal fields removed. Each sample is mapped to one of seven labels, normalized and resampled. The 168 selected templates are used for live comparison. The additional group does not change the number of gesture labels.
+
+Leave-one-source-out evaluation on these recorded segments gave a balanced success rate of 72.1% and a 39.2% false-trigger rate on the Natural class. These estimates were used in model selection. They do not measure live operation or clinical outcomes. Use manual controls and verify responses before enabling eye commands.
 
 ## Runtime storage
 

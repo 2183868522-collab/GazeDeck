@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="352 678 976 60" preserveAspectRatio="none">
+  <defs>
+    <filter id="gazemix-contact-soften" x="-8%" y="-25%" width="116%" height="150%">
+      <feGaussianBlur stdDeviation="1" />
+    </filter>
+    <linearGradient id="gazemix-cut-slope" x1="12%" x2="18%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#0d0f11" stop-opacity="1" />
+      <stop offset="30%" stop-color="#191c20" stop-opacity="1" />
+      <stop offset="72%" stop-color="#33383e" stop-opacity="1" />
+      <stop offset="100%" stop-color="#6a7378" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="gazemix-glass-edge" x1="0%" x2="0%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#25282b" stop-opacity=".92" />
+      <stop offset="36%" stop-color="#383d42" stop-opacity=".64" />
+      <stop offset="76%" stop-color="#51585c" stop-opacity=".24" />
+      <stop offset="100%" stop-color="#778186" stop-opacity=".42" />
+    </linearGradient>
+    <pattern id="gazemix-lcd-matrix" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="3" height="3" fill="#ffffff" fill-opacity=".015" />
+    </pattern>
+  </defs>
+  <path d="M394 734H1286Q1295 734 1302 727L1317 712Q1324 705 1324 697V692Q1324 682 1314 682H366Q356 682 356 692V697Q356 705 363 712L378 727Q385 734 394 734Z" fill="none" stroke="#060a0c" stroke-width="6" stroke-opacity=".78" />
+  <path d="M394 734H1286Q1295 734 1302 727L1317 712Q1324 705 1324 697V692Q1324 682 1314 682H366Q356 682 356 692V697Q356 705 363 712L378 727Q385 734 394 734Z" fill="#2d3239" stroke="url(#gazemix-cut-slope)" stroke-width="2.6" stroke-opacity=".76" />
+  <path d="M394 734H1286Q1295 734 1302 727L1317 712Q1324 705 1324 697V692Q1324 682 1314 682H366Q356 682 356 692V697Q356 705 363 712L378 727Q385 734 394 734Z" fill="url(#gazemix-lcd-matrix)" />
+  <path d="M396 732H1284Q1293 732 1300 725L1315 710Q1322 703 1322 695V692Q1322 684 1314 684H366Q358 684 358 692V695Q358 703 365 710L380 725Q387 732 396 732Z" fill="none" stroke="url(#gazemix-glass-edge)" stroke-width="2.3" filter="url(#gazemix-contact-soften)" />
+</svg>

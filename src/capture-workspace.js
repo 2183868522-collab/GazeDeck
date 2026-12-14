@@ -1,5 +1,6 @@
 const CAPTURE_MODES = new Set([
   'calibrating',
+  'lighting-adapting',
   'recording',
   'testing-countdown',
   'testing-window',

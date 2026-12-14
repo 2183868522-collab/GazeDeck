@@ -1,5 +1,8 @@
 import { GazeSliderController, gazeSignal } from './gaze-slider.js';
 import { eqTarget, eqInsertKey } from './soundcraft-client.js';
+import { digits, make } from './gazemix-lcd-readout.js';
+import { bindSliderReadout } from './slider-readout.js';
+import { mountAdjustmentPopup, bindAdjustmentReadout } from './gazemix-adjustment-popup.js';
 
 export const MIN_EQ_DB = -24, MAX_EQ_DB = 24;
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -8,24 +11,91 @@ const roundDraft = value => Math.round(value * 10) / 10;
 const inRange = value => finite(value) && value >= MIN_EQ_DB && value <= MAX_EQ_DB;
 const db = value => `${value > 0 ? '+' : ''}${Number(value.toFixed(3))} dB`;
 const bands = {low:'LOW · 低频',mid:'MID · 中频',high:'HIGH · 高频'};
+const lcdValue = value => {
+  const rounded = Number(value.toFixed(3));
+  return (rounded > 0 ? '+' : '') + (Number.isInteger(rounded) ? rounded.toFixed(1) : String(rounded)).replace('-', '−');
+};
+
+export function renderEqSliderValue(output, value, rows = null) {
+  const mode = rows ? 'linked' : 'single';
+  let number = output.querySelector('.gazemix-eq-readout-digits g');
+  if (!number || output.dataset.eqReadout !== mode) {
+    output.replaceChildren();
+    output.classList.add('gazemix-eq-readout');
+    output.setAttribute('aria-hidden', 'true');
+    output.dataset.eqReadout = mode;
+    const caption = output.ownerDocument.createElement('span');
+    caption.className = 'gazemix-eq-readout-caption';
+    caption.setAttribute('data-i18n-skip', '');
+    const readout = output.ownerDocument.createElement('span');
+    readout.className = 'gazemix-eq-readout-digits';
+    const display = make(readout, 'svg', { viewBox:'0 0 88 25', width:88, height:25 });
+    number = make(display, 'g');
+    const unit = output.ownerDocument.createElement('span');
+    unit.textContent = 'dB';
+    readout.append(unit);
+    output.append(caption, readout);
+    if (rows) {
+      const candidates = output.ownerDocument.createElement('span');
+      candidates.className = 'gazemix-eq-readout-candidates';
+      for (const deck of ['A','B']) {
+        const label = output.ownerDocument.createElement('span');
+        label.dataset.deck = deck;
+        candidates.append(label);
+      }
+      output.append(candidates);
+    }
+  }
+  const caption = output.querySelector('.gazemix-eq-readout-caption');
+  const en = output.ownerDocument.documentElement.lang.startsWith('en');
+  const wording = en ? (rows ? 'Shared gain draft' : 'Gain draft') : (rows ? '共同偏移草稿' : '待提交增益');
+  if (caption.textContent !== wording) caption.textContent = wording;
+  digits(number, lcdValue(value), 44, 2, '#f1ce94', .46);
+  if (rows) output.querySelectorAll('.gazemix-eq-readout-candidates [data-deck]').forEach((label, index) => {
+    const row = rows[index];
+    const text = row ? `${label.dataset.deck} ${lcdValue(row.before)} → ${lcdValue(row.after)} dB` : '';
+    if (label.textContent !== text) label.textContent = text;
+  });
+}
+
+export function mountEqSliderReadout(range, source) {
+  let value, rows;
+  const binding = range.ownerDocument && bindSliderReadout(range, source, {
+    hideRow: false,
+    renderValue(output) {
+      if (finite(value)) renderEqSliderValue(output, value, rows);
+    },
+  });
+  return (draft, candidateRows = null) => {
+    value = draft;
+    rows = candidateRows;
+    const display = lcdValue(draft);
+    if (source.textContent !== display) source.textContent = display;
+    const candidates = (rows || []).map((row, index) => `Deck ${index === 0 ? 'A' : 'B'} ${db(row.after)}`);
+    range.setAttribute?.('aria-valuetext', [`${display} dB`, ...candidates].join(' · '));
+    binding?.sync();
+  };
+}
 
 // The draft is local. A single compare-and-set request is sent only on Keep.
 // Only the chosen EQ gain changes after Keep; drafts never write to SoundCraft.
 export function mountSoundCraftEq(root, { client, environment, eyesEnabled, onEnableEyes, onResult, onState, onError, now = () => performance.now() }) {
   let session = null, generation = 0;
   const q = id => root.querySelector(`#${id}`);
-  root.innerHTML = `<div class="sc-volume-card">
-    <span class="eyebrow">SoundCraft · 声音与效果 · 三段 EQ</span>
-    <h2 id="scEqTitle"></h2><p id="scEqOriginal" class="muted"></p>
-    <div class="sc-live-values"><div>待提交增益<strong id="scEqValue"></strong></div></div>
-    <p id="scEqFrequency" class="muted"></p>
-    <input id="scEqRange" type="range" min="${MIN_EQ_DB}" max="${MAX_EQ_DB}" step="any" aria-label="SoundCraft EQ 增益草稿" style="width:100%">
-    <p id="scEqStatus" role="status" aria-live="polite"></p>
-    <button id="scEqEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
-    <p>左右视线连续调整增益草稿，回中央停止；下看提交后生效。上看恢复打开时的增益并保持弹窗；下看提交一次并关闭。长眨观察／恢复，双眨或 Esc 放弃草稿。</p>
-    <div class="row sc-live-actions"><button id="scEqLess">−1 dB</button><button id="scEqMore">+1 dB</button><button id="scEqRestore">上看 · 恢复打开时增益</button><button id="scEqKeep" class="primary">下看 · 提交并关闭</button><button id="scEqObserve">进入观察模式</button><button id="scEqDiscard">放弃调节</button></div>
-    <p class="muted">仅调节所选音轨的一个 EQ 频段增益；频率与 Q 保持原值。空插槽首次非零提交时加入平直 EQ 7-Band，不覆盖其他插件。草稿、放弃和超时均不发送修改，不改变循环或播放位置。</p>
-  </div>`;
+  const view = mountAdjustmentPopup(root, {
+    kind:'eq',
+    heading:'<span class="eyebrow">SoundCraft · 三段 EQ · 单轨增益草稿</span><h2 id="scEqTitle"></h2>',
+    range:`<input id="scEqRange" type="range" min="${MIN_EQ_DB}" max="${MAX_EQ_DB}" step="any" aria-label="SoundCraft EQ 增益草稿" style="width:100%">`,
+    source:'<span id="scEqValue" hidden data-i18n-skip></span>',
+    status:`<p id="scEqOriginal" hidden></p><p id="scEqFrequency" class="muted"></p>
+      <p id="scEqStatus" role="status" aria-live="polite"></p>
+      <button id="scEqEnableEyes" class="primary hidden">开启本区眼动真实控制</button>
+      <p class="muted">仅调节所选频段增益；频率与 Q 保持。草稿、放弃和超时均不发送修改，不改变播放位置。</p>`,
+    actions:'<button id="scEqLess">−1 dB</button><button id="scEqMore">+1 dB</button><button id="scEqRestore">上看 · 恢复打开时增益</button><button id="scEqKeep" class="primary">下看 · 提交并关闭</button><button id="scEqObserve">进入观察模式</button><button id="scEqDiscard">放弃调节</button>',
+    railTitle:'增益草稿', railHint:'左看降低 · 右看提高 · 回中央停止',
+  });
+  const range = q('scEqRange');
+  const readout = bindAdjustmentReadout(range, q('scEqValue'));
 
   function report(gesture, message, executed, source = '手动操作', feedback = true) {
     onResult?.(gesture, {executed, feedback, message, from:'SoundCraft 三段 EQ', to:'SoundCraft 三段 EQ'}, source);
@@ -45,19 +115,32 @@ export function mountSoundCraftEq(root, { client, environment, eyesEnabled, onEn
     if (!eyesEnabled()) return '尚未开启本区眼动真实控制；请点击下方「开启本区眼动真实控制」';
     if (!e.camera) return '摄像头未运行或视频流暂不可用，请检查摄像头';
     if (!e.baseline) return '静息校准未就绪，请先完成或选择已有的静息校准环境';
-    if (e.sliderSettings?.enabled === false) return '视线滑块已在⑤设置中关闭，请启用「连续滑块控制」';
+    if (e.sliderSettings?.enabled === false) return '视线滑块已在②设置中关闭，请启用「连续滑块控制」';
     if (!e.calibration) return '当前环境的滑块左右标尺未就绪，请在①校准与录制的第4步完成校准';
     if (e.calibration !== s.calibration || !s.controller) return '滑块校准环境已变化，请关闭后重新打开此弹窗';
     return '';
   }
   function render() {
     const s = session; root.classList.toggle('hidden', !s); if (!s) return;
-    q('scEqTitle').textContent = `${s.trackName} · ${bands[s.band]}`;
+    q('scEqTitle').textContent = `${bands[s.band]} 增益`;
     q('scEqOriginal').textContent = `固定目标 ID ${s.trackId} · 插槽 ${s.slot + 1} · 打开时 ${db(s.original)}`;
     q('scEqFrequency').textContent = `当前频率 ${s.frequency} Hz · 仅改变增益，频率与 Q 不变${s.insert === null ? ' · 提交后建立 EQ 7-Band' : ''}`;
-    q('scEqValue').textContent = db(s.value);
-    q('scEqRange').value = s.value;
-    q('scEqRange').disabled = s.finishing || s.observing || !!s.error;
+    range.value = s.value;
+    range.disabled = s.finishing || s.observing || !!s.error;
+    const formatted = `${lcdValue(s.value)} dB`;
+    q('scEqValue').textContent = formatted;
+    range.setAttribute('aria-valuetext', formatted);
+    readout?.sync?.();
+    view.update({
+      scope:s.deck, trackNames:[s.trackName],
+      rows:[{deck:s.deck, name:s.trackName,
+        detail:`${bands[s.band]} · ${s.frequency} Hz · Q 保持${s.insert === null ? ' · 尚未添加 EQ' : ''}`,
+        values:[{label:'打开时',value:lcdValue(s.original),unit:'dB',tone:'initial'},
+          {label:'当前草稿',value:lcdValue(s.value),unit:'dB',tone:'draft'}]}],
+      ticks:[{position:0,label:'−24 dB'},{position:.5,label:'0'},{position:1,label:'+24 dB'}],
+      state:s.error?'error':s.observing?'observing':'draft',
+      railTitle:'增益草稿', railHint:'左看降低 · 右看提高 · 回中央停止',
+    });
     q('scEqStatus').textContent = s.status;
     q('scEqEnableEyes').classList.toggle('hidden', eyesEnabled() || !onEnableEyes);
     q('scEqEnableEyes').disabled = s.finishing || !!s.error || !client.connected;
@@ -164,7 +247,12 @@ export function mountSoundCraftEq(root, { client, environment, eyesEnabled, onEn
   render();
   return {
     isOpen: () => !!session,
-    open(trackId, band) {
+    getDraft() {
+      const s = session;
+      return s ? { band:s.band, value:s.value, min:MIN_EQ_DB, max:MAX_EQ_DB,
+        rows:[{before:s.original, after:s.value}] } : null;
+    },
+    open(trackId, band, deck = null) {
       if (session) return false;
       const snapshot = client.snapshot;
       if (!client.connected || typeof snapshot?.projectKey !== 'string' || !snapshot.projectKey) throw new Error('请先连接有效的 SoundCraft 工程');
@@ -174,7 +262,7 @@ export function mountSoundCraftEq(root, { client, environment, eyesEnabled, onEn
       const original = target.values[band];
       if (!inRange(original) || !finite(target.frequencies?.[band]) || target.frequencies[band] <= 0) throw new Error('目标 EQ 增益或频率无效，请重新读取');
       const e = environment(), settings = e.sliderSettings || {};
-      const s = {projectKey:snapshot.projectKey, projectName:snapshot.projectName || '当前工程',
+      const s = {projectKey:snapshot.projectKey, projectName:snapshot.projectName || '当前工程', deck,
         trackId, trackName:snapshot.tracks.find(track => track.id === trackId)?.name || `音轨 ${trackId}`,
         band, slot:target.slot, insert:target.insert === null ? null : structuredClone(target.insert), frequency:target.frequencies[band],
         original, value:original, calibration:e.calibration,

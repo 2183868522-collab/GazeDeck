@@ -1,18 +1,16 @@
 // Main browser app: camera → MediaPipe → features → per-person normalisation → segmenter → classifier
-// → decision engine → actions (communication board / beat accompaniment).
+// → recognition feedback or the Gaze Control Panel.
 import { FilesetResolver, FaceLandmarker } from '../vendor/mediapipe/vision_bundle.mjs';
 import { extractFeatures, FEATURE_NAMES, BLENDSHAPE_CHANNELS, OVERLAY_POINTS } from './features.js';
 import { computeBaseline, normalise, adaptBaseline } from './baseline.js';
-import { Segmenter, activityOf } from './segmenter.js';
+import { LIGHTING_CAPTURE_MS, buildLightingAdaptation, lightingAdaptationMatches, sessionRecognitionBaseline, lightingCorrectedFrame } from './lighting-adaptation.js';
+import { Segmenter, activityOf, predictEarlyDirection } from './segmenter.js';
 import { GestureClassifier, REST_LABEL, UNKNOWN_LABEL } from './classifier.js';
-import { GestureEngine, PAUSE_ACTION, DEFAULT_ENGINE_SETTINGS } from './engine.js';
+import { DEFAULT_ENGINE_SETTINGS } from './engine.js';
 import { initProfileStore, loadProfile, saveProfile, exportProfile, importProfile, defaultProfile, listProfiles, listProfileSnapshots, switchProfile, createProfile, deleteProfile, activeBaseline, addBaseline, startSession, createRawSample, materialiseSample, calibrationDurationFactor } from './profile.js';
-import { splitBySession } from './dataset.js';
 import { buildTrials, isSuccessfulPrediction, summariseTrials, shouldPromoteCandidate } from './test-mode.js';
-import { BeatBox } from './music.js';
 import { captureLayoutForMode } from './capture-workspace.js';
-import { gazeSignal, buildGazeCalibration, beginGazeCalibrationRun, cancelGazeCalibrationRun, GazeSliderController, GAZE_SLIDER_ACTIONS, SLIDER_GESTURES } from './gaze-slider.js';
-import { MAX_TRACKS, TRACK_VALUE_STEP, trackIndexForValue, trackValueForIndex } from './track-picker.js';
+import { gazeSignal, buildGazeCalibration, beginGazeCalibrationRun, cancelGazeCalibrationRun, GazeSliderController, SLIDER_GESTURES } from './gaze-slider.js';
 import { buildPersonalEyeCalibration } from './personal-calibration.js';
 import { buildCameraOptionModel, openCameraStream } from './camera-selection.js';
 import { SustainedBlackFrameDetector } from './black-frame-detector.js';
@@ -21,6 +19,10 @@ import { saveParameterDefaults, restoreParameterDefaults, parameterDefaultsInfo 
 import { baselineSampleSummary, activateBaseline, restoreRecordedBaseline, repairLegacyBaselineSelection } from './profile.js';
 import { mountGazeDeck } from './gazedeck-ui.js';
 import { QuickExperience } from './quick-experience.js';
+import { TrainingWorkbench, gestureGuide, gestureIcon } from './training-workbench.js';
+import { wireWorkbenchPanels, drawGestureChoices, selectedTestGestures, displayTestResult, updateBrightnessRuler, refreshWorkbenchScales } from './workbench-panels.js';
+import { askWorkbench, wireWorkbenchDialogs } from './workbench-dialogs.js';
+import { digits } from './gazemix-lcd-readout.js';
 import { installLanguageSwitch } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -36,10 +38,11 @@ let profile = loadProfile();
 let landmarker = null;
 let segmenter = new Segmenter(profile.settings.segmenter);
 let classifier = new GestureClassifier(profile.settings.classifier);
-let engine = new GestureEngine(profile.settings.engine);
 let liveBaseline = activeBaseline(profile) ? structuredClone(activeBaseline(profile)) : null; // adapts slowly; stored copy stays fixed
+let lightingAdaptation = null; // session only; saved test audit copies never reactivate it
+let lightingRun = null;
 let activeTab = 'train';
-let mode = 'idle';          // idle | calibrating | recording | testing-* | gaze-calibrating | gaze-slider
+let mode = 'idle';          // idle | calibrating | lighting-adapting | recording | testing-* | gaze-calibrating | gaze-slider
 let calibFrames = [];
 let recorder = null;        // active recording session, see startRecording()
 let lastVideoTime = -1;
@@ -48,12 +51,8 @@ let gazeCalibrationRun = null;
 let gazeSliderSession = null;
 // Test hook (only with ?test=1): lets tests/browser_flow.mjs feed synthetic feature frames into the real UI.
 const testFeed = new URLSearchParams(location.search).has('test');
-const beatBox = new BeatBox();
-const trackAudio = $('trackAudio');
-const tracks = [];
-let selectedTrackIndex = -1;
-let previewTrackIndex = -1;
 const DELEGATE_KEY = 'eye-gesture-control/delegate';
+const DEFAULT_DELEGATE = 'GPU';
 const CAMERA_KEY = 'eye-gesture-control/camera';
 const CAMERA_LABEL_KEY = 'eye-gesture-control/camera-label';
 const safeGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -67,8 +66,10 @@ let gazeDeckProfileId = profile.id;
 let quickExperience = null;
 let quickControlSelected = false;
 let quickControlRequested = false;
+const workbench = new TrainingWorkbench({record: startRecording});
 const gazeDeck = mountGazeDeck($('tab-gazedeck'), {
   environment: () => ({
+    quick: quickControlSelected,
     user: quickControlSelected ? `${profile.name} · ${quickExperience?.modelName() || '快捷模型'}` : profile.name,
     gestures: quickControlSelected ? quickExperience?.labels() || [] : [...profile.gestures],
     labels: quickControlSelected ? quickExperience?.labels() || [] : classifier.labels(),
@@ -87,8 +88,13 @@ const gazeDeck = mountGazeDeck($('tab-gazedeck'), {
   onExit: () => document.querySelector('[data-tab="train"]').click(),
   onIntroCamera: () => $('startCamera').click(),
   onIntroRecognition: () => {
+    if (quickControlSelected) {
+      document.querySelector('[data-tab="quick"]').click();
+      return;
+    }
     document.querySelector('[data-tab="train"]').click();
-    requestAnimationFrame(() => $('calibrate').scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    workbench.select('rest');
+    requestAnimationFrame(() => document.querySelector('[data-wb-action="calibrate"]').focus());
   },
   previewSource: video,
 });
@@ -100,15 +106,58 @@ quickExperience = new QuickExperience($('tab-quick'), {
     document.querySelector('[data-tab="gazedeck"]').click();
   },
   stage: document.querySelector('.stage'),
-  cameraRow: document.querySelector('.camera-row'),
 });
 
-function setCaptureWorkspace(workflowMode, { title = '采集中', progress = '', ratio = 0, canStop = false, stopLabel = '停止测试' } = {}) {
+function setCaptureWorkspace(workflowMode, { title = '采集中', progress = '', ratio = 0, canStop = false, stopLabel = '停止测试', gestureLabel } = {}) {
   const layout = captureLayoutForMode(workflowMode);
-  document.body.classList.toggle('capture-workspace', layout.active);
+  const recordingInPanel = activeTab === 'train' && workflowMode === 'recording';
+  const fullscreen = layout.active && !recordingInPanel;
+  const trialSurface = workflowMode.startsWith('testing-');
+  const restSurface = workflowMode === 'calibrating' || workflowMode === 'lighting-adapting';
+  document.body.dataset.captureMode = fullscreen ? workflowMode : '';
+  if (trialSurface && $('wbTestCapture').hidden) {
+    const activity = Number.parseFloat($('activityValue').textContent);
+    const value = Number.isFinite(activity) ? activity.toFixed(1) : '—';
+    digits($('wbTestActivity'),value,50,2,'var(--wb-data)',.94);
+    $('wbCaptureActivity').textContent = value;
+  }
+  $('wbTestCapture').hidden = !trialSurface;
+  $('wbResumeReview').hidden = true;
+  if (trialSurface) $('wbTrialState').textContent = workflowMode === 'testing-review' ? '等待人工确认' : workflowMode === 'testing-window' ? '动作采集中' : '准备采集';
+  document.querySelector('.wb-rest-copy').hidden = !restSurface;
+  if (restSurface) {
+    const adapting = workflowMode === 'lighting-adapting';
+    const instruction = adapting ? '保持头部自然稳定，看向屏幕中央。' : '看向屏幕中央，放松眼睛。';
+    const detail = adapting ? '仅修正本次静息中心偏移，沿用当前环境的动作样本与训练尺度。' : '倒数结束后采集 5 秒静息数据，可以自然眨眼。';
+    if ($('wbRestInstruction').dataset.mode !== workflowMode) {
+      $('wbRestInstruction').textContent = instruction; $('wbRestDetail').textContent = detail;
+      $('wbRestInstruction').dataset.mode = workflowMode;
+    }
+  }
+  if (trialSurface && gestureLabel) {
+    $('wbCaptureGesture').textContent = gestureLabel;
+    $('wbCaptureGuide').textContent = gestureGuide(gestureLabel);
+    document.querySelector('.wb-capture-task use').setAttribute('href','assets/gazemix/workbench-icons.svg#i-' + gestureIcon(gestureLabel));
+    $('wbCaptureOn').textContent = profile.settings.segmenter.onThreshold;
+    $('wbCaptureOff').textContent = profile.settings.segmenter.offThreshold;
+  }
+  if (workflowMode !== 'testing-review' && $('testReview').open) {
+    $('testReview').close(); $('testReview').classList.add('hidden');
+  }
+  if (workflowMode !== 'gaze-slider' && $('gazeSliderOverlay').open) $('gazeSliderOverlay').close();
+  workbench.setSurface(activeTab, fullscreen, recordingInPanel, trialSurface);
+  document.body.classList.toggle('capture-workspace', fullscreen);
   document.body.classList.toggle('capture-review', layout.active && layout.review);
   document.body.classList.toggle('capture-gaze-calibrating', workflowMode === 'gaze-calibrating');
-  $('captureHud').classList.toggle('hidden', !layout.active);
+  $('captureHud').classList.toggle('hidden', !fullscreen);
+  const hint = $('captureGestureHint');
+  if (gestureLabel) {
+    hint.textContent = gestureLabel === REST_LABEL
+      ? '先看屏幕中央，然后自然眨眼和扫视，整段结束后再看回中央。'
+      : '先看屏幕中央，做完动作后看回中央。';
+  } else if (hint.hasChildNodes()) {
+    hint.replaceChildren();
+  }
   if (!layout.active) return;
   $('captureTitle').textContent = title;
   $('captureProgressText').textContent = progress;
@@ -119,7 +168,7 @@ function setCaptureWorkspace(workflowMode, { title = '采集中', progress = '',
 
 // ---------------------------------------------------------------- model
 async function initModel() {
-  const delegate = safeGet(DELEGATE_KEY) || 'GPU';
+  const delegate = safeGet(DELEGATE_KEY) || DEFAULT_DELEGATE;
   $('delegate').value = delegate;
   const files = await FilesetResolver.forVisionTasks('vendor/mediapipe/wasm');
   const make = d => FaceLandmarker.createFromOptions(files, {
@@ -233,6 +282,8 @@ async function startCamera(deviceId) {
     resetStream('camera-change', { deviceLabel: track.label, width: settings.width, height: settings.height, frameRate: settings.frameRate });
     const reportInterruption = () => {
       if (requestId !== cameraRequestId || video.srcObject !== stream) return;
+      workbench.cameraState();
+      quickExperience?.updateReadiness();
       setStatus(`摄像头“${track.label || '所选设备'}”信号中断；未自动切换。请检查摄像头后重新启动。`, 'warn');
     };
     track.addEventListener('ended', reportInterruption, { once: true });
@@ -243,7 +294,11 @@ async function startCamera(deviceId) {
     });
     track.addEventListener('unmute', () => {
       clearTimeout(muteTimer);
-      if (requestId === cameraRequestId && video.srcObject === stream) setStatus(`摄像头：${track.label}`);
+      if (requestId === cameraRequestId && video.srcObject === stream) {
+        workbench.cameraState();
+        quickExperience?.updateReadiness();
+        setStatus(`摄像头：${track.label}`);
+      }
     });
   } catch (e) {
     if (stream && requestId === cameraRequestId) {
@@ -261,11 +316,14 @@ async function startCamera(deviceId) {
 }
 
 function stopSource() {
+  cancelLightingAdaptation({ silent: true });
+  clearLightingAdaptation();
   cameraRequestId += 1; // invalidate any getUserMedia request still in flight
   quickExperience?.resetBaseline();
   video.srcObject?.getTracks().forEach(t => t.stop());
   video.srcObject = null;
   if (video.src) { URL.revokeObjectURL(video.src); video.removeAttribute('src'); }
+  workbench.cameraState();
   resetCameraFrameMonitor();
 }
 
@@ -279,6 +337,8 @@ function openVideoFile(file) {
 }
 
 function resetStream(reason = null, camera = null) {
+  cancelLightingAdaptation({ silent: true });
+  clearLightingAdaptation();
   segmenter.reset(); lastVideoTime = -1;
   quickExperience?.resetBaseline();
   if (reason) { startSession(profile, { reason, camera }); persist(); }
@@ -305,7 +365,7 @@ function onResult(res, t) {
   if (testFeed) return; // in test mode only synthetic frames drive the pipeline
   const lm = res.faceLandmarks?.[0];
   const raw = lm ? extractFeatures(lm, res.faceBlendshapes?.[0]?.categories) : null;
-  drawOverlay(lm);
+  if (activeTab !== 'gazedeck') drawOverlay(lm);
   updateFacePositionGuide(lm);
   onFeatures(raw, t);
 }
@@ -395,9 +455,22 @@ function updateLightingWarning(timestampMs) {
   }
 }
 
+function predictControlDirection(segment, t) {
+  // Keep collecting during cooldown. The normal deadline may still be eligible.
+  if (!gazeDeck.canPredictEarly(t)) return null;
+  return predictEarlyDirection(segment, quickControlSelected ? quickExperience.classifier : classifier);
+}
+
 function onFeatures(raw, t) {
-  if (activeTab === 'gazedeck' && mode === 'idle') gazeDeck.frame(raw, t);
+  const controlling = activeTab === 'gazedeck' && mode === 'idle';
   $('noFace').classList.toggle('hidden', !!raw);
+  if (mode === 'lighting-adapting') {
+    if (lightingRun?.collecting) lightingRun.entries.push({ values: raw ? Array.from(raw) : null, timestampMs: t });
+    return; // capture never produces gesture commands or slider movement
+  }
+  if (controlling) {
+    gazeDeck.frame(quickControlSelected ? raw : lightingCorrectedFrame(raw, lightingAdaptation), t);
+  }
   if (!raw) {
     if (activeTab === 'quick' || quickControlSelected) quickExperience?.processFrame(null, t, { showResult: activeTab === 'quick' });
     if (mode === 'testing-window' && guidedTest?.current) guidedTest.current.trackingLost = true;
@@ -418,16 +491,18 @@ function onFeatures(raw, t) {
     return;
   }
   if (mode === 'idle' && (activeTab === 'quick' || activeTab === 'gazedeck' && quickControlSelected)) {
-    const prediction = quickExperience?.processFrame(raw, t, { showResult: activeTab === 'quick' });
-    if (prediction && activeTab === 'gazedeck') gazeDeck.prediction(prediction, t);
+    const prediction = quickExperience?.processFrame(raw, t, {
+      showResult: activeTab === 'quick', predictEarly: controlling ? predictControlDirection : null,
+    });
+    if (prediction && controlling) gazeDeck.prediction(prediction, t);
     return;
   }
-  if (!liveBaseline) { renderMeters(null); return; }
+  if (!liveBaseline) { if (!controlling) renderMeters(null); return; }
 
   const z = normalise(raw, liveBaseline, profile.eyeCalibration);
-  renderMeters(z);
+  if (!controlling) renderMeters(z);
   if (mode === 'gaze-slider') {
-    updateGazeSliderFrame(raw, t);
+    updateGazeSliderFrame(lightingCorrectedFrame(raw, lightingAdaptation), t);
     const seg = segmenter.push({ raw, normalized: z, timestampMs: t });
     $('segState').textContent = segmenter.isActive ? '● 等待确认动作' : '';
     if (seg) handleGazeSliderSegment(seg, t);
@@ -441,10 +516,10 @@ function onFeatures(raw, t) {
     });
   }
   if (mode === 'testing-countdown' || mode === 'testing-review') return;
-  if (!segmenter.isActive && mode === 'idle' && !(activeTab === 'gazedeck' && gazeDeck.isAdjusting())) adaptBaseline(liveBaseline, raw, profile.settings.adaptAlpha);
+  if (!lightingAdaptation && !segmenter.isActive && mode === 'idle' && !(activeTab === 'gazedeck' && gazeDeck.isAdjusting())) adaptBaseline(liveBaseline, raw, profile.settings.adaptAlpha);
 
-  const seg = segmenter.push({ raw, normalized: z, timestampMs: t });
-  $('segState').textContent = segmenter.isActive ? '● 动作进行中' : '';
+  const seg = segmenter.push({ raw, normalized: z, timestampMs: t }, controlling ? predictControlDirection : null);
+  if (!controlling) $('segState').textContent = segmenter.isActive ? '● 动作进行中' : '';
   if (!seg) return;
   if (mode === 'recording') { recorder.onSegment(seg); return; }
   if (mode === 'testing-window') { recordTestSegment(seg); return; }
@@ -453,19 +528,12 @@ function onFeatures(raw, t) {
 
 function handleSegment(seg, t) {
   if (classifier.labels().length < 2) { log(`检测到动作（${Math.round(seg.durationMs)} ms），但还没有足够的样本来识别`, 'rejected'); return; }
-  const p = classifier.predict(seg.frames, seg.durationMs);
-  const usingTab = activeTab === 'board' || activeTab === 'music';
+  const p = seg.prediction ?? classifier.predict(seg.frames, seg.durationMs);
   const desc = p.label === UNKNOWN_LABEL ? `未知（最像「${p.guess}」）` : p.label;
   const info = `${desc} · ${Math.round(seg.durationMs)} ms · 距离 ${p.distance.toFixed(2)}`;
   if (activeTab === 'gazedeck') { gazeDeck.prediction(p, t); return; }
-  if (!usingTab) { log(info, p.label === REST_LABEL || p.label === UNKNOWN_LABEL ? 'rejected' : ''); flash(desc); return; }
-
-  const d = engine.decide(p, profile.mappings[activeTab] || {}, t);
-  if (!d.fired) { log(`${info} → 不执行：${d.reason}`, 'rejected'); return; }
-  log(`${info} → ${ACTION_LABELS[d.action] || d.action}`, 'fired');
-  flash(`${p.label} → ${ACTION_LABELS[d.action] || d.action}`);
-  runAction(d.action);
-  renderPause();
+  log(info, p.label === REST_LABEL || p.label === UNKNOWN_LABEL ? 'rejected' : '');
+  flash(desc);
 }
 
 // ---------------------------------------------------------------- calibration & recording
@@ -481,16 +549,26 @@ function countdownThen(seconds, label, fn, isCancelled = () => false) {
 
 function calibrate() {
   if (mode !== 'idle' || recorder || guidedTest) return;
+  if (blockTrainingDuringLightingAdaptation()) return;
   if (!video.srcObject && !video.src && !testFeed) { setStatus('请先启动摄像头', 'warn'); return; }
   const ownerId = profile.id;
   mode = 'calibrating';
   calibFrames = [];
   setTabsLocked(true);
   setCaptureWorkspace('calibrating', { title: '静息校准', progress: '请注视画面中央', ratio: 0 });
+  $('wbRestPhase').textContent = '准备采集';
   countdownThen(3, '准备：放松，看屏幕中央', () => {
     mode = 'calibrating'; calibFrames = [];
+    $('wbRestPhase').textContent = '正在采集静息数据';
     showPrompt('放松，看屏幕中央…'); beep(880, 0.15);
+    const started = performance.now();
+    const progressTimer = setInterval(() => {
+      const elapsed = Math.min(5, (performance.now() - started) / 1000);
+      $('captureProgressText').textContent = `静息采集 ${elapsed.toFixed(1)} / 5 秒`;
+      $('captureProgressBar').style.width = elapsed * 20 + '%';
+    }, 100);
     setTimeout(() => {
+      clearInterval(progressTimer);
       mode = 'idle'; hidePrompt(); setTabsLocked(false); setCaptureWorkspace('idle');
       if (profile.id !== ownerId) { setStatus('用户已变化，本次静息校准未应用', 'warn'); return; }
       if (calibFrames.length < 30) { setStatus(`校准帧太少（${calibFrames.length}），请确认人脸在画面中`, 'err'); return; }
@@ -502,6 +580,7 @@ function calibrate() {
       segmenter.reset();
       rebuildClassifier();
       persist(); renderTrain();
+      if (preserveRecordedEnvironment && activeTab === 'train') $('wbEnvironmentDialog').showModal();
       setStatus(preserveRecordedEnvironment
         ? `新静息校准已保存；仍使用原环境，已保存的 ${profile.samples.length} 个样本保持可用。可在第 1 步明确选择是否启用新环境。`
         : `静息校准完成（${calibFrames.length} 帧）`);
@@ -509,15 +588,109 @@ function calibrate() {
   });
 }
 
+// Temporary lighting adaptation keeps stored training coordinates immutable.
+function renderLightingAdaptation() {
+  const busy = mode !== 'idle' || !!recorder || !!guidedTest;
+  const reference = activeBaseline(profile), count = activeSamples().length;
+  const adapted = !!lightingAdaptation;
+  $('startTuningTest').textContent = adapted ? '开始光照适配验证' : '开始调优测试';
+  $('lightingVerificationNote').classList.toggle('hidden', !adapted);
+  $('adaptLighting').disabled = busy || !reference || !count;
+  $('restoreLighting').disabled = busy || !adapted;
+  $('lightingAdaptationStatus').textContent = lightingRun ? '正在适配当前光照，请看屏幕中央'
+    : adapted ? '光照适配已生效：当前识别沿用原样本'
+    : '未启用临时适配：当前使用训练校准';
+  $('lightingAdaptationStatus').closest('section').dataset.adapted = String(adapted);
+  const number = profile.baselines.findIndex(item => item.id === profile.activeBaselineId) + 1;
+  $('lightingAdaptationDetails').textContent = reference
+    ? `训练环境 ${number} · 当前可用样本 ${count}${adapted ? ` · 适配采集 ${lightingAdaptation.numFrames} 帧` : ''}${count ? '' : ' · 请先选择有样本的历史环境'}`
+    : '请先完成静息校准并录制个人动作样本';
+}
+
+function blockTrainingDuringLightingAdaptation() {
+  if (!lightingAdaptation) return false;
+  setStatus('临时光照适配已启用；录制样本或更新校准前，请先点击“恢复训练校准”，或建立新的训练环境', 'warn');
+  return true;
+}
+
+function clearLightingAdaptation() {
+  lightingAdaptation = null;
+  liveBaseline = sessionRecognitionBaseline(activeBaseline(profile));
+  segmenter.reset();
+  renderLightingAdaptation();
+}
+
+function cancelLightingAdaptation({ silent = false } = {}) {
+  const run = lightingRun;
+  if (!run) return;
+  clearInterval(run.timer);
+  lightingRun = null;
+  mode = 'idle'; segmenter.reset(); hidePrompt();
+  setTabsLocked(false); setCaptureWorkspace('idle'); renderTrain();
+  if (!silent) setStatus('已取消本次光照适配；原有识别状态与样本保持不变');
+}
+
+function startLightingAdaptation() {
+  if (mode !== 'idle' || recorder || guidedTest) return;
+  const reference = activeBaseline(profile);
+  if (!reference || !activeSamples().length) { setStatus('请先选择有样本的有效训练环境', 'warn'); return; }
+  if (!video.srcObject && !video.src && !testFeed) { setStatus('请先启动摄像头', 'warn'); return; }
+  const run = lightingRun = {
+    profileId: profile.id, reference: structuredClone(reference), entries: [],
+    collecting: false, startedAt: null, timer: null,
+  };
+  mode = 'lighting-adapting'; segmenter.reset(); setTabsLocked(true);
+  $('wbRestPhase').textContent = '准备采集';
+  setCaptureWorkspace('lighting-adapting', {
+    title: '适配当前光照', progress: '请看屏幕中央，可以自然眨眼', canStop: true, stopLabel: '取消本次适配',
+  });
+  renderLightingAdaptation();
+  countdownThen(3, '准备：看屏幕中央，保持头部自然稳定', () => {
+    if (lightingRun !== run) return;
+    run.collecting = true; run.startedAt = performance.now();
+    $('wbRestPhase').textContent = '正在采集静息数据';
+    showPrompt('看屏幕中央，可以自然眨眼…'); beep(880, 0.15);
+    run.timer = setInterval(() => {
+      if (lightingRun !== run) return;
+      const elapsed = performance.now() - run.startedAt;
+      setCaptureWorkspace('lighting-adapting', {
+        title: '适配当前光照', progress: `静息采集 ${Math.min(5, elapsed / 1000).toFixed(1)} / 5 秒`,
+        ratio: elapsed / LIGHTING_CAPTURE_MS, canStop: true, stopLabel: '取消本次适配',
+      });
+      if (elapsed < LIGHTING_CAPTURE_MS) return;
+      clearInterval(run.timer);
+      try {
+        if (profile.id !== run.profileId || activeBaseline(profile)?.id !== run.reference.id) {
+          throw new Error('用户或训练环境已变化，请重新适配');
+        }
+        const candidate = buildLightingAdaptation(run.reference, run.entries, {
+          profileId: run.profileId, startedAt: run.startedAt, finishedAt: performance.now(),
+        });
+        lightingAdaptation = candidate;
+        liveBaseline = sessionRecognitionBaseline(run.reference, candidate);
+        setStatus('光照适配已生效；请先在“测试与改进”核验，再进入眼动控制面板。原样本和训练校准保持不变');
+      } catch (error) {
+        setStatus(`光照适配未应用：${error.message}。保留原有识别状态`, 'warn');
+      } finally {
+        lightingRun = null; mode = 'idle'; segmenter.reset(); hidePrompt();
+        setTabsLocked(false); setCaptureWorkspace('idle'); renderTrain();
+      }
+    }, 100);
+  }, () => lightingRun !== run);
+}
+
 // One recording session = `repeats` trials of one gesture (or one long free period for the rest class).
 let recordingSpaceCheckPending = false;
 async function startRecording(label) {
+  if (mode !== 'idle' || recorder || guidedTest || blockTrainingDuringLightingAdaptation()) return;
   if (!liveBaseline) { setStatus('请先做静息校准', 'warn'); return; }
   if (recordingSpaceCheckPending) return;
+  const recordingProfile = profile;
   recordingSpaceCheckPending = true;
   try {
     if (!await hasRecordingSpace(label)) return;
   } finally { recordingSpaceCheckPending = false; }
+  if (activeTab !== 'train' || profile !== recordingProfile || mode !== 'idle' || guidedTest || lightingAdaptation) return;
   startSession(profile, { reason: `record:${label}` }); persist();
   const isRest = label === REST_LABEL;
   const windowMs = isRest ? 20000 : profile.settings.recordWindowMs;
@@ -525,17 +698,12 @@ async function startRecording(label) {
   let done = 0, attempts = 0, inWindow = false, candidates = [], added = 0;
   const pendingSamples = [];
   setTabsLocked(true);
-  setCaptureWorkspace('recording', {
-    title: `样本录入 · ${label}`,
-    progress: isRest ? '自然状态，连续采集 20 秒' : `第 1 / ${target} 次`,
-    ratio: 0, canStop: true, stopLabel: '取消本次录入',
-  });
 
   const run = recorder = {
     cancelled: false,
     onSegment(seg) {
       if (!inWindow) return;
-      if (isRest) { if (added < 30) { pendingSamples.push(createRawSample(profile, REST_LABEL, seg)); added++; showPrompt(`自然状态录制中…<br><small>已捕获 ${added} 个自然动作</small>`); } }
+      if (isRest) { if (added < 30) { pendingSamples.push(createRawSample(profile, REST_LABEL, seg)); added++; $('wbCollected').textContent = added; showPrompt(`自然状态录制中…<br><small>已捕获 ${added} 个自然动作</small>`); } }
       else candidates.push(seg);
     },
   };
@@ -544,8 +712,10 @@ async function startRecording(label) {
     if (recorder !== run || run.cancelled) return;
     if (done >= target || attempts >= target * 2) { finish(); return; }
     attempts++;
+    workbench.recording(label, done + 1, target, pendingSamples.length);
     setCaptureWorkspace('recording', {
       title: `样本录入 · ${label}`,
+      gestureLabel: label,
       progress: isRest ? '自然状态，连续采集 20 秒' : `第 ${done + 1} / ${target} 次`,
       ratio: target ? done / target : 0, canStop: true, stopLabel: '取消本次录入',
     });
@@ -569,6 +739,8 @@ async function startRecording(label) {
           // The strongest motion in the window is taken to be the requested action.
           pendingSamples.push(createRawSample(profile, label, candidates.reduce((a, b) => (b.peakActivity > a.peakActivity ? b : a))));
           done++; beep(1320, 0.06);
+          $('wbCollected').textContent = done;
+          $('wbTrialBar').value = done;
         } else { showPrompt('没检测到动作，再来一次'); beep(220, 0.2); }
       } else done = 1;
       setTimeout(trial, 900);
@@ -615,7 +787,7 @@ function showGazeTarget(target, text) {
     : target.key === 'center'
     ? '请自然看向屏幕中央。'
     : '请保持头部自然稳定，视线朝目标方向移动到可舒适保持的最远位置。';
-  showPrompt(`<span class="gaze-dot">●<small>${text}</small></span><span class="gaze-calibration-guide">${guidance}</span>`);
+  showPrompt(`<span class="gaze-dot" aria-hidden="true"></span><span class="gaze-calibration-guide"><strong>${guidance}</strong><small>${text}</small></span>`);
 }
 
 function clearGazeTargetPrompt() {
@@ -625,6 +797,7 @@ function clearGazeTargetPrompt() {
 
 function startGazeCalibration(kind = 'personal') {
   if (mode !== 'idle') return;
+  if (blockTrainingDuringLightingAdaptation()) return;
   if (!liveBaseline) { setStatus('请先完成静息校准', 'warn'); return; }
   if (!video.srcObject && !video.src && !testFeed) { setStatus('请先启动摄像头', 'warn'); return; }
   mode = 'gaze-calibrating';
@@ -734,103 +907,29 @@ function cancelGazeCalibration({ silent = false } = {}) {
   if (!silent) setStatus(`已取消本次${run.kind === 'slider' ? '视线滑块' : '个性化眼动'}校准；原有动作样本未改变`);
 }
 
-const SLIDER_TARGETS = {
-  [GAZE_SLIDER_ACTIONS.volume]: {
-    id: 'volume', label: '音量', min: 0, max: 100, unit: '%',
-    get: () => profile.music.volume,
-    set: value => { profile.music.volume = Math.round(value); beatBox.setVolume(profile.music.volume); trackAudio.volume = profile.music.volume / 100; },
-  },
-  [GAZE_SLIDER_ACTIONS.bpm]: {
-    id: 'bpm', label: '伴奏速度', min: 50, max: 140, unit: ' BPM',
-    get: () => profile.music.bpm,
-    set: value => { profile.music.bpm = Math.round(value); beatBox.bpm = profile.music.bpm; renderMusic(); },
-  },
-  [GAZE_SLIDER_ACTIONS.effect]: {
-    id: 'effect', label: '加花强度', min: 0, max: 100, unit: '%',
-    get: () => profile.music.effectIntensity,
-    set: value => { profile.music.effectIntensity = Math.round(value); beatBox.setEffectIntensity(profile.music.effectIntensity); },
-  },
-  [GAZE_SLIDER_ACTIONS.track]: {
-    id: 'track', label: '选择曲目', min: 0, get max() { return tracks.length * TRACK_VALUE_STEP; }, unit: '',
-    get: () => trackValueForIndex(selectedTrackIndex < 0 ? 0 : selectedTrackIndex, tracks.length),
-    set: value => previewTrack(value),
-    commit: value => selectTrack(trackIndexForValue(value, tracks.length)),
-    formatValue: value => `曲目 ${trackIndexForValue(value, tracks.length) + 1}/${tracks.length}`,
-    persist: false,
-  },
-};
-
-function previewTrack(value) {
-  const index = trackIndexForValue(value, tracks.length);
-  if (index === previewTrackIndex) return;
-  previewTrackIndex = index;
-  const list = $('gazeTrackList');
-  for (const [i, row] of [...list.children].entries()) {
-    row.classList.toggle('active', i === index);
-    if (i === index) row.setAttribute('aria-current', 'true');
-    else row.removeAttribute('aria-current');
-  }
-  const selected = list.children[index];
-  if (selected) {
-    const outer = list.getBoundingClientRect(), inner = selected.getBoundingClientRect();
-    if (inner.top < outer.top) list.scrollTop += inner.top - outer.top;
-    else if (inner.bottom > outer.bottom) list.scrollTop += inner.bottom - outer.bottom;
-  }
-}
-
-function selectTrack(index) {
-  if (index < 0 || index >= tracks.length) return;
-  if (index === selectedTrackIndex) return;
-  trackAudio.pause();
-  selectedTrackIndex = index;
-  trackAudio.src = tracks[index].url;
-  trackAudio.volume = profile.music.volume / 100;
-  trackAudio.load();
-  renderMusic();
-  trackAudio.play().catch(() => setStatus('曲目已载入；浏览器阻止自动播放，请点击播放器的播放键', 'warn'));
-}
-
 function validGazeCalibration() {
   const c = profile.gazeSlider.calibration;
   return c && c.baselineId === profile.activeBaselineId;
 }
 
-function openGazeSlider(action) {
-  const target = SLIDER_TARGETS[action];
-  if (!target || mode !== 'idle') return;
-  if (target.id === 'track' && !tracks.length) { setStatus('请先在④节拍伴奏中添加本机音频曲目', 'warn'); return; }
-  if (!profile.gazeSlider.settings.enabled) { setStatus('视线滑块已在⑤设置中关闭', 'warn'); return; }
+function openGazeSlider() {
+  if (mode !== 'idle') return;
+  if (!profile.gazeSlider.settings.enabled) { setStatus('视线滑块已在②设置中关闭', 'warn'); return; }
   if (!validGazeCalibration()) { setStatus('请先在①校准与录制中完成当前环境的视线滑块校准', 'warn'); flash('需要视线滑块校准'); return; }
   if (!video.srcObject && !video.src && !testFeed) { setStatus('请先启动摄像头', 'warn'); return; }
-  const initialValue = Number(target.get());
+  const initialValue = Number(profile.music.volume);
   const controller = new GazeSliderController(profile.gazeSlider.calibration, profile.gazeSlider.settings, {
-    min: target.min, max: target.max, initialValue,
+    min: 0, max: 100, initialValue,
   });
-  gazeSliderSession = { target, controller, initialValue, openedAt: performance.now(), timeoutId: null, lastCommandT: -Infinity };
+  gazeSliderSession = { controller, initialValue, timeoutId: null, lastCommandT: -Infinity };
   mode = 'gaze-slider'; segmenter.reset();
   document.body.classList.add('gaze-slider-mode');
+  $('wbVolumeInitial').textContent = Math.round(initialValue) + '%';
+  $('gazeSliderOverlay').style.setProperty('--opening-position', initialValue + '%');
+  setCaptureWorkspace('gaze-slider', { title: '连续控制 · 音量', progress: '先看中央，再向左右调节', ratio: initialValue / 100 });
   $('gazeSliderOverlay').classList.remove('hidden');
-  const trackMode = target.id === 'track';
-  $('gazeSliderOverlay').classList.toggle('track-picker-mode', trackMode);
-  $('gazeTrackList').classList.toggle('hidden', !trackMode);
-  if (trackMode) {
-    const rows = tracks.map((track, index) => {
-      const row = document.createElement('li');
-      const low = index * TRACK_VALUE_STEP + 1;
-      const high = (index + 1) * TRACK_VALUE_STEP;
-      row.textContent = `${index + 1}. ${track.name}（滑块 ${low}–${high}）`;
-      return row;
-    });
-    $('gazeTrackList').replaceChildren(...rows);
-    previewTrackIndex = -1;
-    previewTrack(initialValue);
-  }
-  $('gazeSliderTitle').textContent = target.label;
-  $('gazeSliderHelp').textContent = `向左看${trackMode ? '选前一首' : '减少'}，向右看${trackMode ? '选后一首' : '增加'}，回到中央停止；上看恢复打开时原值（保持弹窗），下看保留当前值并关闭。${trackMode ? '关闭前仅预选，下看后载入并播放所选曲目。' : ''}`;
-  $('cancelGazeSlider').textContent = '上看 · 恢复打开时原值';
-  $('confirmGazeSlider').textContent = '下看 · 保留并关闭';
-  setCaptureWorkspace('gaze-slider', { title: `连续控制 · ${target.label}`, progress: '先看中央，再向左右调节', ratio: (initialValue - target.min) / (target.max - target.min) });
-  renderGazeSlider({ value: initialValue, zone: 'center', rate: 0, position: 0 });
+  $('gazeSliderOverlay').showModal();
+  renderGazeSlider({ value: initialValue, zone: 'center', rate: 0 });
   armGazeSliderTimeout(gazeSliderSession);
 }
 
@@ -845,7 +944,7 @@ function restoreGazeSlider() {
   const session = gazeSliderSession; if (!session) return;
   session.controller.value = session.initialValue;
   session.controller.pause(performance.now());
-  session.target.set(session.initialValue); segmenter.reset();
+  segmenter.reset();
   renderGazeSlider({ value: session.initialValue, zone: 'center', rate: 0 });
   $('gazeSliderState').textContent = '已恢复打开时的原始数值；弹窗仍打开，下看保留并关闭';
   armGazeSliderTimeout(session);
@@ -855,16 +954,16 @@ function updateGazeSliderFrame(raw, t) {
   const session = gazeSliderSession;
   if (!session) return;
   const snapshot = session.controller.updateFrame(raw, t);
-  session.target.set(snapshot.value);
   renderGazeSlider(snapshot);
 }
 
 function renderGazeSlider(snapshot) {
   const session = gazeSliderSession; if (!session) return;
-  const { target } = session;
   const value = Math.round(snapshot.value);
-  const ratio = (snapshot.value - target.min) / (target.max - target.min);
-  $('gazeSliderValue').textContent = target.formatValue ? target.formatValue(snapshot.value) : `${value}${target.unit}`;
+  const ratio = snapshot.value / 100;
+  $('gazeSliderValue').textContent = `${value}%`;
+  digits($('wbVolumeDigits'),value,50,2,'var(--wb-data)',.96);
+  $('gazeSliderOverlay').dataset.zone = snapshot.zone.split('-')[0];
   $('gazeSliderOverlay').style.setProperty('--slider-position', `${Math.max(0, Math.min(1, ratio)) * 100}%`);
   $('captureProgressBar').style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
   const states = {
@@ -880,7 +979,8 @@ function renderGazeSlider(snapshot) {
 function handleGazeSliderSegment(seg, t) {
   if (!gazeSliderSession || classifier.labels().length < 2) return;
   const prediction = classifier.predict(seg.frames, seg.durationMs);
-  if (prediction.margin < engine.settings.minMargin || t - gazeSliderSession.lastCommandT < engine.settings.refractoryMs) return;
+  const { minMargin, refractoryMs } = profile.settings.engine;
+  if (prediction.margin < minMargin || t - gazeSliderSession.lastCommandT < refractoryMs) return;
   if (prediction.label === SLIDER_GESTURES.keep) {
     gazeSliderSession.lastCommandT = t;
     log('滑块「下看」保留当前数值并关闭', 'fired'); finishGazeSlider(true); return;
@@ -897,24 +997,16 @@ function handleGazeSliderSegment(seg, t) {
 function finishGazeSlider(save, message = '') {
   const session = gazeSliderSession; if (!session) return;
   clearTimeout(session.timeoutId);
-  if (!save) session.target.set(session.initialValue);
-  else {
-    session.target.commit?.(session.controller.value);
-    if (session.target.persist !== false) persist();
+  if (save) {
+    // Retain the preview value in the existing profile field for older exports.
+    profile.music.volume = Math.round(session.controller.value);
+    persist();
   }
-  const finalValue = Math.round(save ? session.controller.value : session.initialValue);
-  const label = session.target.label, unit = session.target.unit;
-  const trackMode = session.target.id === 'track';
   gazeSliderSession = null; mode = 'idle'; segmenter.reset();
   document.body.classList.remove('gaze-slider-mode');
   $('gazeSliderOverlay').classList.add('hidden');
-  $('gazeSliderOverlay').classList.remove('track-picker-mode');
-  $('gazeTrackList').classList.add('hidden');
-  setCaptureWorkspace('idle'); renderMusic();
-  const statusText = trackMode
-    ? (save ? `已选择曲目「${tracks[selectedTrackIndex]?.name || ''}」` : '曲目选择已取消，原曲目未改变')
-    : (save ? `${label}已保存为 ${finalValue}${unit}` : `${label}已取消并恢复`);
-  setStatus(message || statusText);
+  setCaptureWorkspace('idle');
+  setStatus(message || (save ? `音量已保存为 ${profile.music.volume}%` : '音量已取消并恢复'));
 }
 
 function activeSamples() { return profile.samples.filter(s => s.baselineId === profile.activeBaselineId); }
@@ -932,13 +1024,11 @@ function classifierFromSamples(samples) {
 
 // ---------------------------------------------------------------- guided test and controlled improvement
 function renderTestSetup() {
-  $('testGestureChoices').innerHTML = profile.gestures.filter(g => g !== REST_LABEL).map(g =>
-    `<label><input type="checkbox" value="${g}" checked> ${g}</label>`).join('');
-  $('actualGesture').innerHTML = profile.gestures.map(g => `<option value="${g}">${g}</option>`).join('');
+  drawGestureChoices(profile.gestures, REST_LABEL);
 }
 
-function selectedTestGestures() {
-  return [...document.querySelectorAll('#testGestureChoices input:checked')].map(x => x.value);
+function guidedPhaseTitle() {
+  return guidedTest?.lightingAdaptation ? '光照适配验证' : guidedTest?.phase === 'confirmation' ? '独立确认测试' : '调优测试';
 }
 
 function beginGuidedTest(phase) {
@@ -955,6 +1045,7 @@ function beginGuidedTest(phase) {
     guidedTest = {
       id: crypto.randomUUID(), phase, selectedLabels: labels, repeats, includeRest, trials, index: 0,
       countClosestGuess: profile.settings.testCountClosestGuess === true,
+      lightingAdaptation: lightingAdaptation ? structuredClone(lightingAdaptation) : null,
       baselineId: profile.activeBaselineId, sessionId: profile.activeSessionId, startedAt: Date.now(),
       baselineClassifier: classifierFromSamples(activeSamples()), candidateSamples: [], candidateClassifier: null,
       tuningTrials: null, confirmationTrials: null, cancelled: false, current: null,
@@ -965,11 +1056,14 @@ function beginGuidedTest(phase) {
     guidedTest.sessionId = profile.activeSessionId; guidedTest.cancelled = false; guidedTest.current = null;
   }
   persist();
+  $('wbTestDisplay').hidden = true;
   $('testSetup').classList.add('hidden'); $('testResults').innerHTML = ''; $('testActions').classList.add('hidden');
   $('testResultActions').classList.add('hidden');
-  $('testRunning').classList.remove('hidden'); $('testPhaseTitle').textContent = phase === 'tuning' ? '调优测试' : '独立确认测试';
+  $('testRunning').classList.remove('hidden'); $('testPhaseTitle').textContent = guidedPhaseTitle();
+  $('discardTestImprovement').textContent = guidedTest.lightingAdaptation ? '结束本轮验证' : '放弃候选改进';
+  renderLightingAdaptation();
   setCaptureWorkspace('testing-countdown', {
-    title: phase === 'tuning' ? '调优测试' : '独立确认测试', progress: `1 / ${trials.length}`, ratio: 0, canStop: true,
+    title: guidedPhaseTitle(), progress: `1 / ${trials.length}`, ratio: 0, canStop: true,
   });
   runNextTestTrial();
 }
@@ -982,14 +1076,15 @@ function runNextTestTrial() {
   updateTestProgress();
   mode = 'testing-countdown'; segmenter.reset();
   setCaptureWorkspace('testing-countdown', {
-    title: guidedTest.phase === 'tuning' ? '调优测试' : '独立确认测试',
+    title: guidedPhaseTitle(),
+    gestureLabel: trial.targetLabel,
     progress: `${guidedTest.index + 1} / ${guidedTest.trials.length}`,
     ratio: guidedTest.index / guidedTest.trials.length,
     canStop: true,
   });
   let n = 3;
   const tick = () => {
-    if (!guidedTest || guidedTest.cancelled) return;
+    if (guidedTest?.current !== trial || guidedTest.cancelled) return;
     if (n === 0) { openTestWindow(); return; }
     showPrompt(`${n}<br><small>准备：${trial.targetLabel === REST_LABEL ? '保持自然，不做指定动作' : `即将做「${trial.targetLabel}」`}</small>`);
     beep(660, 0.08); n--; setTimeout(tick, 1000);
@@ -1000,10 +1095,13 @@ function runNextTestTrial() {
 function openTestWindow() {
   if (!guidedTest || guidedTest.cancelled) return;
   segmenter.reset(); mode = 'testing-window';
-  guidedTest.current.windowStartedAt = performance.now();
+  const trial = guidedTest.current;
+  trial.windowStartedAt = performance.now();
+  setCaptureWorkspace(mode, {title: guidedPhaseTitle(), gestureLabel: trial.targetLabel,
+    progress: `${guidedTest.index + 1} / ${guidedTest.trials.length}`, ratio: guidedTest.index / guidedTest.trials.length, canStop: true});
   showPrompt(guidedTest.current.targetLabel === REST_LABEL ? '保持自然…' : `现在：${guidedTest.current.targetLabel}`);
   beep(990, 0.15);
-  setTimeout(closeTestWindow, profile.settings.recordWindowMs);
+  setTimeout(() => { if (guidedTest?.current === trial) closeTestWindow(); }, profile.settings.recordWindowMs);
 }
 
 function recordTestSegment(seg) {
@@ -1016,10 +1114,10 @@ function recordTestSegment(seg) {
 function closeTestWindow() {
   if (!guidedTest || guidedTest.cancelled || mode !== 'testing-window') return;
   const waitStarted = performance.now();
+  const trial = guidedTest.current;
   const check = () => {
-    if (!guidedTest || guidedTest.cancelled) return;
+    if (guidedTest?.current !== trial || guidedTest.cancelled) return;
     if (segmenter.isActive && performance.now() - waitStarted < 1500) { setTimeout(check, 50); return; }
-    const trial = guidedTest.current;
     const best = trial.events.reduce((a, b) => !a || b.segment.peakActivity > a.segment.peakActivity ? b : a, null);
     trial.bestSegment = best?.segment ?? null;
     trial.predictedBefore = best?.before.label ?? REST_LABEL;
@@ -1036,17 +1134,22 @@ function closeTestWindow() {
 
 function showTestReview(trial) {
   setCaptureWorkspace('testing-review', {
-    title: guidedTest.phase === 'tuning' ? '调优测试 · 确认结果' : '独立确认测试 · 确认结果',
+    title: `${guidedPhaseTitle()} · 确认结果`,
     progress: `${guidedTest.index + 1} / ${guidedTest.trials.length}`,
     ratio: (guidedTest.index + 1) / guidedTest.trials.length,
     canStop: true,
   });
   $('testReview').classList.remove('hidden');
+  if (!$('testReview').open) $('testReview').showModal();
+  $('wbReviewPhase').textContent = `${guidedPhaseTitle()} · ${guidedTest.index + 1} / ${guidedTest.trials.length}`;
   $('testTarget').textContent = trial.targetLabel === REST_LABEL ? '保持自然' : trial.targetLabel;
-  $('testPrediction').textContent = trial.predictedLabel === UNKNOWN_LABEL && trial.predictedGuess
-    ? `未知（最像「${trial.predictedGuess}」）` : trial.predictedLabel;
-  $('testTrialDetail').textContent = `${trial.events.length} 个候选事件${Number.isFinite(trial.distance) ? `，距离 ${trial.distance.toFixed(2)}` : ''}${trial.trackingLost ? '；期间曾丢失人脸，建议作废' : ''}`;
+  $('testPrediction').textContent = trial.predictedLabel;
+  $('wbReviewGuess').textContent = trial.predictedLabel === UNKNOWN_LABEL && trial.predictedGuess ? `最像「${trial.predictedGuess}」` : '';
+  $('wbEventCount').textContent = trial.events.length;
+  $('wbEventDistance').textContent = Number.isFinite(trial.distance) ? trial.distance.toFixed(2) : '—';
+  $('wbLostFace').hidden = !trial.trackingLost;
   $('actualGesture').value = trial.targetLabel;
+  $('confirmTrial').focus({preventScroll: true});
 }
 
 function reviewCurrentTrial(status, actualLabel = null) {
@@ -1057,11 +1160,12 @@ function reviewCurrentTrial(status, actualLabel = null) {
     guess: trial.predictedGuess, countClosestGuess: guidedTest.countClosestGuess,
   });
   // Typed arrays are only needed until candidate samples are built; the audit keeps the full raw window.
-  $('testReview').classList.add('hidden'); guidedTest.index++; mode = 'testing-countdown';
+  $('testReview').close(); $('testReview').classList.add('hidden'); guidedTest.index++; mode = 'testing-countdown';
   runNextTestTrial();
 }
 
 function candidateSamplesFromTuning(trials) {
+  if (guidedTest.lightingAdaptation) return []; // verification only: raw frames belong to the new lighting condition
   const samples = [];
   for (const trial of trials) {
     if (trial.reviewStatus === 'invalid' || !trial.actualLabel || !trial.bestSegment) continue;
@@ -1096,6 +1200,7 @@ function finishGuidedPhase() {
     profile.testRuns.push({ id: guidedTest.id, phase: 'tuning', createdAt: Date.now(), baselineId: guidedTest.baselineId,
       sessionId: guidedTest.sessionId, selectedLabels: guidedTest.selectedLabels,
       countClosestGuess: guidedTest.countClosestGuess, candidateCount: guidedTest.candidateSamples.length,
+      lightingAdaptation: guidedTest.lightingAdaptation,
       summary, trials: guidedTest.trials.map(auditTrial) });
     profile.latestTestRunId = guidedTest.id;
     persist(); renderStoredTestResult();
@@ -1118,34 +1223,6 @@ function finishGuidedPhase() {
   }
 }
 
-function pct(value) { return Number.isFinite(value) ? `${Math.round(value * 100)}%` : '—'; }
-const escapeTestHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[char]));
-function metricCards(summary, title, countClosestGuess) {
-  const rows = Object.entries(summary.byLabel).map(([label, value]) => {
-    const row = value && typeof value === 'object' ? value : {};
-    return `<tr><td>${escapeTestHtml(label)}</td><td>${escapeTestHtml(row.success)}/${escapeTestHtml(row.total)}</td><td>${pct(row.rate)}</td><td>${Object.entries(row.predictions || {}).map(([p, n]) => `${escapeTestHtml(p)}:${escapeTestHtml(n)}`).join('、')}</td></tr>`;
-  }).join('');
-  return `<h3>${title}</h3><div class="metric-cards">
-    <div class="metric-card">正面成功率<strong>${pct(summary.positive.rate)}</strong>${escapeTestHtml(summary.positive.success)}/${escapeTestHtml(summary.positive.total)}</div>
-    <div class="metric-card">负面成功率<strong>${pct(summary.negative.rate)}</strong>${escapeTestHtml(summary.negative.success)}/${escapeTestHtml(summary.negative.total)}</div>
-    <div class="metric-card">平衡成功率<strong>${pct(summary.balancedAccuracy)}</strong></div>
-    <div class="metric-card">作废 / 未知检测<strong>${escapeTestHtml(summary.invalid)} / ${escapeTestHtml(summary.unknown)}</strong></div>
-  </div><table><thead><tr><th>实际动作</th><th>成功</th><th>成功率</th><th>检测分布</th></tr></thead><tbody>${rows}</tbody></table>
-  <p class="muted">实际动作为自然时，检测为“自然”或“未知”均计为防误触成功。${countClosestGuess ? '实际动作为指定动作时，“未知”且最像实际动作也计为成功。' : '实际动作为指定动作时，“未知”不计为成功。'}未知检测次数仍单独显示。</p>`;
-}
-function renderTestSummary(before, after, { candidateCount, countClosestGuess } = {}) {
-  let html = metricCards(before, after ? '原模型（同一确认集）' : '调优测试', countClosestGuess);
-  if (!after) {
-    if (Number.isSafeInteger(candidateCount) && candidateCount >= 0) html += `<p>已从人工确认的错误片段生成 <b>${candidateCount}</b> 个候选模板。${candidateCount ? '请用全新试次进行独立确认。' : '没有可用于修正的完整错误片段。'}</p>`;
-  } else {
-    const ok = shouldPromoteCandidate(before, after);
-    html += metricCards(after, '候选模型（同一确认集）', countClosestGuess);
-    html += `<p class="comparison ${ok ? 'good' : 'bad'}"><b>${ok ? '候选模型达到应用条件' : '候选模型未达到应用条件'}</b>：平衡成功率必须提高，且负面成功率不得降低。</p>`;
-  }
-  $('testResults').innerHTML = html;
-}
 function latestSavedTestRun() {
   return profile.testRuns.find(run => run?.id === profile.latestTestRunId) ?? null;
 }
@@ -1156,13 +1233,14 @@ function renderStoredTestResult() {
   const validSummary = summary => summary?.byLabel && typeof summary.byLabel === 'object'
     && !Array.isArray(summary.byLabel) && summary.positive && summary.negative;
   const valid = validSummary(before) && (run.phase !== 'confirmation' || validSummary(after));
-  if (valid) renderTestSummary(before, after, run);
-  else $('testResults').innerHTML = '';
-  $('testResultActions').classList.toggle('hidden', !valid);
+  displayTestResult(valid ? before : null, after, run, guidedTest);
 }
 
 function updateTestProgress() {
   const done = guidedTest.index, total = guidedTest.trials.length;
+  $('wbCaptureNumber').textContent = done + 1; $('wbCaptureTotal').textContent = '/ ' + total;
+  digits($('wbTrialDigits'),String(done + 1).padStart(2,'0'),50,2,'var(--wb-data)',.94);
+  $('wbCaptureTrials').max = total; $('wbCaptureTrials').value = done;
   $('testProgressBar').style.width = `${total ? done / total * 100 : 0}%`;
   $('testProgressText').textContent = `${done + 1} / ${total}：${guidedTest.current.targetLabel === REST_LABEL ? '保持自然' : guidedTest.current.targetLabel}`;
 }
@@ -1173,81 +1251,43 @@ function stopGuidedTest() {
   $('testRunning').classList.add('hidden'); $('testReview').classList.add('hidden'); $('testActions').classList.add('hidden');
   setCaptureWorkspace('idle');
   $('testSetup').classList.remove('hidden'); renderStoredTestResult(); setStatus('测试已停止');
-}
-
-// ---------------------------------------------------------------- actions
-const ACTION_LABELS = {
-  '': '（无）', [PAUSE_ACTION]: '暂停/恢复',
-  prev: '上一个', next: '下一个', select: '选择/朗读',
-  toggleLoop: '开始/停止伴奏', chordPrev: '上一个和弦', chordNext: '下一个和弦', accent: '加花音',
-  [GAZE_SLIDER_ACTIONS.volume]: '打开滑块：音量',
-  [GAZE_SLIDER_ACTIONS.bpm]: '打开滑块：伴奏速度',
-  [GAZE_SLIDER_ACTIONS.effect]: '打开滑块：加花强度',
-  [GAZE_SLIDER_ACTIONS.track]: '打开弹窗：选择曲目',
-};
-const MODE_ACTIONS = {
-  board: ['', 'prev', 'next', 'select', GAZE_SLIDER_ACTIONS.volume, PAUSE_ACTION],
-  music: ['', 'toggleLoop', 'chordPrev', 'chordNext', 'accent', GAZE_SLIDER_ACTIONS.volume,
-    GAZE_SLIDER_ACTIONS.bpm, GAZE_SLIDER_ACTIONS.effect, GAZE_SLIDER_ACTIONS.track, PAUSE_ACTION],
-};
-
-let boardIndex = 0, scanTimer = null;
-function runAction(action) {
-  switch (action) {
-    case 'prev': boardIndex = (boardIndex - 1 + profile.board.phrases.length) % profile.board.phrases.length; renderBoard(); break;
-    case 'next': boardIndex = (boardIndex + 1) % profile.board.phrases.length; renderBoard(); break;
-    case 'select': selectPhrase(); break;
-    case 'toggleLoop': beatBox.toggle(); renderMusic(); break;
-    case 'chordPrev': beatBox.changeChord(-1); renderMusic(); break;
-    case 'chordNext': beatBox.changeChord(+1); renderMusic(); break;
-    case 'accent': beatBox.accent(); break;
-    case GAZE_SLIDER_ACTIONS.volume:
-    case GAZE_SLIDER_ACTIONS.bpm:
-    case GAZE_SLIDER_ACTIONS.effect:
-    case GAZE_SLIDER_ACTIONS.track: openGazeSlider(action); break;
-    case PAUSE_ACTION: break; // handled inside the engine
-  }
-}
-
-function selectPhrase() {
-  const text = profile.board.phrases[boardIndex];
-  $('boardOutput').textContent = text;
-  if ($('speakOut').checked && 'speechSynthesis' in window) {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text); u.lang = 'zh-CN';
-    u.volume = Math.max(0, Math.min(1, profile.music.volume / 100));
-    speechSynthesis.speak(u);
-  }
-}
-
-function updateAutoScan() {
-  clearInterval(scanTimer);
-  if (profile.board.autoScan && activeTab === 'board') {
-    scanTimer = setInterval(() => { if (!engine.paused) runAction('next'); }, profile.board.scanIntervalMs);
-  }
+  renderLightingAdaptation();
 }
 
 // ---------------------------------------------------------------- rendering
-function setStatus(text, kind = '') { const s = $('status'); s.textContent = text; s.className = `pill ${kind}`; }
+function setStatus(text, kind = '') {
+  const s = $('status');
+  s.textContent = text;
+  s.title = text;
+  s.className = `pill ${kind}`;
+}
 window.addEventListener('eye-profile-storage-error', event => {
   setStatus(`档案扩展存储写入失败：${event.detail?.message || '请先导出档案备份'}`, 'warn');
   refreshStorageInfo();
 });
 function showPrompt(html) { const p = $('prompt'); p.innerHTML = html; p.classList.remove('hidden'); }
 function hidePrompt() { $('prompt').classList.add('hidden'); }
-function renderPause() { $('pausePill').classList.toggle('hidden', !engine.paused); }
 let flashTimer;
 function flash(text) { const f = $('flash'); f.textContent = text; f.classList.add('show'); clearTimeout(flashTimer); flashTimer = setTimeout(() => f.classList.remove('show'), 700); }
 
 function log(text, cls = '') {
   const li = document.createElement('li'); li.textContent = `${new Date().toLocaleTimeString()}  ${text}`; li.className = cls;
   const ol = $('log'); ol.prepend(li); while (ol.children.length > 60) ol.lastChild.remove();
+  $('wbRecent').textContent = li.textContent;
 }
 
+const captureLocks = new Set();
 function setTabsLocked(locked) {
-  document.querySelectorAll('button:not(.tabs button)').forEach(b => {
-    if (b.id !== 'startCamera' && b.id !== 'captureStop') b.disabled = locked;
-  });
+  if (locked) {
+    document.querySelectorAll('button:not(:disabled), #userSelect:not(:disabled), #wbGesture:not(:disabled)').forEach(control => {
+      if (control.id === 'startCamera' || control.id === 'captureStop') return;
+      captureLocks.add(control);
+      control.disabled = true;
+    });
+  } else {
+    for (const control of captureLocks) control.disabled = false;
+    captureLocks.clear();
+  }
   $('captureStop').disabled = false;
 }
 
@@ -1268,6 +1308,12 @@ function buildFeatureBars() {
 function renderMeters(z) {
   const s = profile.settings.segmenter, max = 8;
   const a = z ? activityOf(z) : 0;
+  if (activeTab === 'train' && !document.body.classList.contains('capture-workspace')) workbench.activity(z ? a : null);
+  if (!$('wbTestCapture').hidden) {
+    const raw = z ? a.toFixed(1) : '—';
+    digits($('wbTestActivity'),raw,50,2,'var(--wb-data)',.94);
+    if ($('wbCaptureActivity').textContent !== raw) $('wbCaptureActivity').textContent = raw;
+  }
   $('activityValue').textContent = z ? a.toFixed(1) : '（未校准）';
   $('activityBar').style.width = `${Math.min(a / max, 1) * 100}%`;
   $('onMark').style.left = `${(s.onThreshold / max) * 100}%`;
@@ -1281,6 +1327,7 @@ function renderMeters(z) {
 }
 
 function renderTrain() {
+  renderLightingAdaptation();
   const counts = {}, totalCounts = {};
   for (const s of activeSamples()) counts[s.label] = (counts[s.label] || 0) + 1;
   for (const s of profile.samples) totalCounts[s.label] = (totalCounts[s.label] || 0) + 1;
@@ -1312,6 +1359,12 @@ function renderTrain() {
   $('baselineRecoveryInfo').classList.toggle('hidden', !recovery || recovery.baselineId !== profile.activeBaselineId);
   $('baselineRecoveryInfo').textContent = recovery ? `已从历史校准环境恢复 ${recovery.sampleCount} 个样本的显示与识别。原始样本及其录制记录保持不变。` : '';
   const pending = history.find(item => item.id === profile.pendingBaselineId);
+  if (pending) {
+    const envNumber = id => String(history.findIndex(item => item.id === id) + 1).padStart(2,'0');
+    $('wbOldEnv').textContent = b ? envNumber(profile.activeBaselineId) : '—';
+    $('wbOldCount').textContent = currentCount;
+    $('wbNewEnv').textContent = envNumber(pending.id); $('wbNewCount').textContent = pending.sampleCount;
+  } else if ($('wbEnvironmentDialog').open) $('wbEnvironmentDialog').close();
   $('pendingBaselinePanel').classList.toggle('hidden', !pending);
   $('pendingBaselineInfo').textContent = pending
     ? `新校准已保存，尚未替换当前环境。当前档案共 ${profile.samples.length} 个样本；启用新环境后仅使用该环境的样本（现有 ${pending.sampleCount} 个）。历史样本仍保留，可随时切回。`
@@ -1330,67 +1383,10 @@ function renderTrain() {
     ? `视线滑块已校准（${new Date(profile.gazeSlider.calibration.createdAt).toLocaleDateString()}）`
     : profile.gazeSlider.calibration ? '视线滑块环境基线已变化，请重新校准' : '视线滑块尚未校准';
   $('tryGazeSlider').disabled = !validGazeCalibration();
-  $('tryTrackPicker').disabled = !validGazeCalibration();
+  workbench.updateTraining({profile, history, counts, total: currentCount, baseline: b,
+    slider: validGazeCalibration(), adapted: !!lightingAdaptation});
   renderUsers(); // sample counts shown in the user picker
 }
-
-function renderEval() {
-  const split = splitBySession(activeSamples());
-  if (split.status !== 'ok') { $('evalResult').innerHTML = `<p>数据不足：${split.reason}。不输出泛化准确率。</p>`; return; }
-  const evaluator = new GestureClassifier(profile.settings.classifier);
-  const trainLabels = new Set(split.train.map(s => s.label));
-  const missing = [...new Set(split.test.map(s => s.label))].filter(label => !trainLabels.has(label));
-  if (missing.length) { $('evalResult').innerHTML = `<p>数据不足：训练 session 缺少类别「${missing.join('、')}」。不输出泛化准确率。</p>`; return; }
-  evaluator.fit(split.train.map(s => materialiseSample(profile, s)).filter(Boolean));
-  const labels = [...new Set(split.test.map(s => s.label))];
-  const confusion = Object.fromEntries(labels.map(l => [l, Object.fromEntries([...labels, UNKNOWN_LABEL].map(m => [m, 0]))]));
-  let correct = 0;
-  for (const sample of split.test) {
-    const x = materialiseSample(profile, sample); if (!x) continue;
-    const p = evaluator.predict(x.frames, x.durationMs);
-    confusion[sample.label][p.label] = (confusion[sample.label][p.label] || 0) + 1;
-    if (p.label === sample.label) correct++;
-  }
-  const r = { labels, confusion, n: split.test.length, accuracy: split.test.length ? correct / split.test.length : 0 };
-  const cols = [...r.labels, UNKNOWN_LABEL];
-  const head = `<tr><th>实际 ＼ 识别为</th>${cols.map(c => `<th>${c}</th>`).join('')}</tr>`;
-  const rows = r.labels.map(l => `<tr><th>${l}</th>${cols.map(c => {
-    const v = r.confusion[l][c] || 0; return `<td class="${c === l ? 'diag' : v ? 'off' : ''}">${v || ''}</td>`;
-  }).join('')}</tr>`).join('');
-  $('evalResult').innerHTML = `<p>session 级保留集准确率 <span class="big-num">${(r.accuracy * 100).toFixed(0)}%</span>（${r.n} 个样本）</p>
-    <table class="confusion">${head}${rows}</table>
-    <p class="muted">红色格子 = 混淆。常见补救：两类动作太像就换一个动作；或给混淆的类多录几次。</p>`;
-}
-
-function renderMapTable(tabId, modeKey) {
-  const map = profile.mappings[modeKey];
-  $(tabId).innerHTML = profile.gestures.filter(g => g !== REST_LABEL).map(g => `
-    <tr><td>${g}</td><td><select data-map="${modeKey}" data-gesture="${g}">
-      ${MODE_ACTIONS[modeKey].map(a => `<option value="${a}" ${(map[g] || '') === a ? 'selected' : ''}>${ACTION_LABELS[a]}</option>`).join('')}
-    </select></td></tr>`).join('');
-}
-
-function renderBoard() {
-  const ph = profile.board.phrases;
-  if (boardIndex >= ph.length) boardIndex = 0;
-  $('boardGrid').innerHTML = ph.map((p, i) => `<div class="${i === boardIndex ? 'hl' : ''}">${p}</div>`).join('');
-}
-
-function renderMusic() {
-  $('chordNow').textContent = beatBox.chord.name;
-  $('musicToggle').textContent = beatBox.playing ? '停止伴奏' : '开始伴奏';
-  $('bpm').value = profile.music.bpm; $('bpmValue').textContent = profile.music.bpm;
-  $('musicVolumeInfo').textContent = `音量 ${profile.music.volume}%`;
-  $('musicEffectInfo').textContent = `加花强度 ${profile.music.effectIntensity}%`;
-  trackAudio.volume = profile.music.volume / 100;
-  $('trackCount').textContent = `已添加 ${tracks.length}/${MAX_TRACKS} 首曲目`;
-  $('currentTrack').textContent = selectedTrackIndex >= 0 ? `当前曲目：${tracks[selectedTrackIndex].name}` : '尚未选择曲目';
-  $('openTrackPicker').disabled = !tracks.length;
-}
-beatBox.onBeat = (n) => {
-  document.querySelectorAll('#beatDots i').forEach((d, i) => d.classList.toggle('on', i === n % 4));
-  $('chordNow').textContent = beatBox.chord.name;
-};
 
 const SLIDERS = [
   ['segmenter', 'onThreshold', '起始阈值', 1, 6, 0.1, '活跃度超过它才算动作开始。误触多就调高，做了动作没反应就调低。'],
@@ -1409,12 +1405,30 @@ function renderSettings() {
   $('profileName').value = profile.name;
   $('gazeDeckUseClosestGuess').checked = profile.settings.gazeDeckUseClosestGuess === true;
   $('testCountClosestGuess').checked = profile.settings.testCountClosestGuess === true;
-  $('sliders').innerHTML = SLIDERS.map(([grp, key, label, min, max, step, help]) => {
-    const v = grp ? profile.settings[grp][key] : profile.settings[key];
-    return `<label for="s-${key}">${label}</label><input type="range" id="s-${key}" data-grp="${grp ?? ''}" data-key="${key}" min="${min}" max="${max}" step="${step}" value="${v}"><span id="sv-${key}">${v}</span>${help ? `<div class="help">${help}</div>` : ''}`;
-  }).join('');
+  const sections = { movement: [], matching: [] };
+  const helpItems = [];
+  for (const [group, key, label, min, max, step, help] of SLIDERS) {
+    const value = group ? profile.settings[group][key] : profile.settings[key];
+    const section = group === 'segmenter' || group === 'engine' || key === 'adaptAlpha' ? 'movement' : 'matching';
+    const control = document.createElement('div');
+    control.className = 'wb-fader';
+    const name = document.createElement('label'), output = document.createElement('output'), input = document.createElement('input');
+    input.type = 'range'; input.id = 's-' + key; name.htmlFor = input.id; name.textContent = label;
+    output.id = 'sv-' + key; output.htmlFor.add(input.id); output.value = value;
+    Object.assign(input, {min, max, step, value}); input.dataset.grp = group || ''; input.dataset.key = key;
+    control.append(name, output, input); sections[section].push(control);
+    if (help) {
+      const hint = document.createElement('p'), title = document.createElement('b'), description = document.createElement('span');
+      hint.id = 'help-' + key; input.setAttribute('aria-describedby', hint.id);
+      title.textContent = label; description.innerHTML = help; // Fixed help text from SLIDERS.
+      hint.append(title, document.createTextNode(' '), description); helpItems.push(hint);
+    }
+  }
+  $('wbSegFaders').replaceChildren(...sections.movement); $('wbMatchFaders').replaceChildren(...sections.matching);
+  $('wbParameterHelp').replaceChildren(...helpItems);
   renderGazeSettings();
   renderCameraAssistSettings();
+  refreshWorkbenchScales();
   const defaults = parameterDefaultsInfo(profile);
   $('parameterDefaultsInfo').textContent = defaults.scope === 'shared'
     ? `共享默认：已保存（${new Date(defaults.savedAt).toLocaleString()}）`
@@ -1475,6 +1489,8 @@ async function refreshStorageInfo() {
     if (sequence !== storageRefreshSequence) return;
     if (!Number.isFinite(usage) || !Number.isFinite(quota)) throw new Error('浏览器未提供存储空间估算');
     const remaining = Math.max(0, quota - usage);
+    $('wbStorageMeter').hidden = quota <= 0;
+    $('wbStorageMeter').value = quota > 0 ? Math.min(1, usage / quota) : 0;
     $('storageUsage').textContent = formatStorageBytes(usage);
     $('storageQuota').textContent = formatStorageBytes(quota);
     $('storageRemaining').textContent = formatStorageBytes(remaining);
@@ -1485,6 +1501,7 @@ async function refreshStorageInfo() {
     $('storageRemaining').classList.toggle('storage-low', remaining < 32 * 1024 * 1024);
   } catch (error) {
     if (sequence !== storageRefreshSequence) return;
+    $('wbStorageMeter').hidden = true;
     $('storageUsage').textContent = '不可用';
     $('storageRemaining').textContent = '不可用';
     $('storageQuota').textContent = '不可用';
@@ -1534,6 +1551,7 @@ function renderCameraAssistSettings() {
     $(id).value = value;
     $(valueId).textContent = `${Math.round(value)}${suffix}`;
   }
+  updateBrightnessRuler();
 }
 
 function renderGazeSettings() {
@@ -1556,19 +1574,12 @@ function renderGazeSettings() {
 }
 
 function renderAll() {
-  beatBox.bpm = profile.music.bpm; beatBox.setChords(profile.music.chords);
-  beatBox.setVolume(profile.music.volume); beatBox.setEffectIntensity(profile.music.effectIntensity);
-  renderTrain(); renderSettings(); renderBoard(); renderMusic(); renderTestSetup();
+  renderTrain(); renderSettings(); renderTestSetup();
   if (!guidedTest) {
     $('testSetup').classList.remove('hidden');
     $('testRunning').classList.add('hidden'); $('testReview').classList.add('hidden');
     $('testActions').classList.add('hidden'); renderStoredTestResult();
   }
-  renderMapTable('boardMap', 'board'); renderMapTable('musicMap', 'music');
-  $('phrases').value = profile.board.phrases.join('\n');
-  $('autoScan').checked = profile.board.autoScan;
-  $('scanInterval').value = profile.board.scanIntervalMs;
-  $('chords').value = profile.music.chords;
 }
 
 function persist() {
@@ -1582,9 +1593,9 @@ function persist() {
 function applyProfile() {
   if (repairLegacyBaselineSelection(profile).changed) persist();
   segmenter = new Segmenter(profile.settings.segmenter);
-  engine = new GestureEngine(profile.settings.engine);
-  liveBaseline = activeBaseline(profile) ? structuredClone(activeBaseline(profile)) : null;
-  rebuildClassifier(); renderAll(); renderPause(); renderUsers(); updateAutoScan();
+  if (!lightingAdaptationMatches(lightingAdaptation, profile.id, activeBaseline(profile))) lightingAdaptation = null;
+  liveBaseline = sessionRecognitionBaseline(activeBaseline(profile), lightingAdaptation);
+  rebuildClassifier(); renderAll(); renderUsers();
   if (gazeDeckProfileId !== profile.id) {
     gazeDeckProfileId = profile.id; gazeDeck.resetForUser(); gazeDeck.setActive(activeTab === 'gazedeck');
   }
@@ -1626,6 +1637,12 @@ navigator.mediaDevices?.addEventListener('devicechange', scheduleCameraListRefre
 window.addEventListener('focus', scheduleCameraListRefresh);
 $('videoFile').onchange = e => e.target.files[0] && openVideoFile(e.target.files[0]);
 $('calibrate').onclick = calibrate;
+$('adaptLighting').onclick = startLightingAdaptation;
+$('restoreLighting').onclick = () => {
+  if (mode !== 'idle' || recorder || guidedTest) return;
+  clearLightingAdaptation(); renderTrain();
+  setStatus('已恢复训练校准；原样本与训练环境保持不变');
+};
 $('baselineSelect').onchange = e => {
   if (mode !== 'idle' || recorder || guidedTest) { e.target.value = profile.activeBaselineId || ''; return; }
   activateBaseline(profile, e.target.value);
@@ -1655,31 +1672,31 @@ $('activatePendingBaseline').onclick = e => {
 };
 $('calibrateGaze').onclick = () => startGazeCalibration('personal');
 $('calibrateSlider').onclick = () => startGazeCalibration('slider');
-$('tryGazeSlider').onclick = () => openGazeSlider(GAZE_SLIDER_ACTIONS.volume);
-$('tryTrackPicker').onclick = () => openGazeSlider(GAZE_SLIDER_ACTIONS.track);
-$('openTrackPicker').onclick = () => openGazeSlider(GAZE_SLIDER_ACTIONS.track);
+$('tryGazeSlider').onclick = openGazeSlider;
 $('confirmGazeSlider').onclick = () => finishGazeSlider(true);
 $('cancelGazeSlider').onclick = restoreGazeSlider;
 
 document.querySelector('.tabs').onclick = e => {
-  const tab = e.target.dataset.tab; if (!tab || mode !== 'idle') return;
+  const tab = e.target.closest('button[data-tab]')?.dataset.tab;
+  if (!tab || mode !== 'idle' || recorder || document.body.classList.contains('capture-workspace')) return;
   quickControlSelected = tab === 'gazedeck'
     && (quickControlRequested && quickExperience.ready() || activeTab === 'gazedeck' && quickControlSelected);
   quickControlRequested = false;
   if (activeTab === 'quick' || tab === 'quick') quickExperience.setActive(tab === 'quick');
   gazeDeck.setQuickBindings(quickControlSelected);
-  if (activeTab === 'gazedeck' || tab === 'gazedeck') gazeDeck.setActive(tab === 'gazedeck');
+  if (activeTab === 'gazedeck' || tab === 'gazedeck') {
+    if (tab !== activeTab) segmenter.reset(); // don't carry a pending training gesture into control
+    gazeDeck.setActive(tab === 'gazedeck');
+  }
   activeTab = tab;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === `tab-${tab}`));
-  if (tab === 'eval') renderEval();
-  if (tab !== 'music' && beatBox.playing) { beatBox.stop(); renderMusic(); }
-  if (tab !== 'music') trackAudio.pause();
-  updateAutoScan();
+  workbench.setSurface(tab);
+  if (tab === 'train') renderTrain();
 };
 $('quickLaunch').onclick = () => document.querySelector('[data-tab="quick"]').click();
 
-$('gestureRows').onclick = e => {
+$('gestureRows').onclick = async e => {
   const d = e.target.dataset;
   if (d.delLatest) {
     if (mode !== 'idle' || recorder || guidedTest || recordingSpaceCheckPending) {
@@ -1698,17 +1715,17 @@ $('gestureRows').onclick = e => {
   }
   if (d.rename) {
     if (mode !== 'idle' || guidedTest) {
-      alert('请先结束录制、校准或测试（包括待确认的测试改进），再重命名动作。');
+      await askWorkbench({ title: '重命名动作', message: '请先结束录制、校准或测试（包括待确认的测试改进），再重命名动作。', action: '关闭', notice: true });
       return;
     }
-    const name = prompt('输入新的动作名称（已有样本和动作绑定将保留）：', d.rename);
-    if (name === null) return;
+    const owner = profile.id;
+    const name = await askWorkbench({ title: '重命名动作', message: '已有样本和动作绑定将沿用新名称。', action: '保存', initialValue: d.rename });
+    if (name === null || owner !== profile.id || mode !== 'idle' || guidedTest) return;
     try {
       if (!renameGesture(profile, d.rename, name)) return;
       segmenter.reset();
-      engine = new GestureEngine(profile.settings.engine);
-      rebuildClassifier(); renderAll(); renderPause(); persist();
-    } catch (error) { alert(error.message); }
+      rebuildClassifier(); renderAll(); persist();
+    } catch (error) { await askWorkbench({ title: '重命名动作', message: error.message, action: '关闭', notice: true }); }
     return;
   }
   if (d.rec) { startRecording(d.rec); return; }
@@ -1738,7 +1755,14 @@ $('gestureRows').onclick = e => {
 function confirmInline(btn, confirmationText = '再点确认') {
   if (btn.dataset.armed) return true;
   btn.dataset.armed = '1'; const old = btn.textContent; btn.textContent = confirmationText;
-  setTimeout(() => { delete btn.dataset.armed; btn.textContent = old; }, 2500);
+  const dialog = btn.closest('dialog');
+  function disarm() {
+    clearTimeout(timer);
+    dialog?.removeEventListener('close', disarm);
+    delete btn.dataset.armed; btn.textContent = old;
+  }
+  const timer = setTimeout(disarm, 2500);
+  dialog?.addEventListener('close', disarm);
   return false;
 }
 
@@ -1749,7 +1773,6 @@ $('addGesture').onclick = () => {
   persist(); renderAll();
 };
 
-$('runEval').onclick = renderEval;
 
 $('startTuningTest').onclick = () => beginGuidedTest('tuning');
 $('startConfirmationTest').onclick = () => beginGuidedTest('confirmation');
@@ -1757,15 +1780,34 @@ $('confirmTrial').onclick = () => reviewCurrentTrial('confirmed', guidedTest.cur
 $('correctTrial').onclick = () => reviewCurrentTrial('corrected', $('actualGesture').value);
 $('invalidateTrial').onclick = () => reviewCurrentTrial('invalid');
 $('stopTest').onclick = stopGuidedTest;
+$('wbReviewStop').onclick = stopGuidedTest;
+$('testReview').addEventListener('close', () => {
+  if (mode !== 'testing-review' || !guidedTest?.current || $('testReview').open) return;
+  $('wbResumeReview').hidden = false;
+  $('wbResumeReview').focus({ preventScroll: true });
+});
+$('wbResumeReview').onclick = () => {
+  if (mode !== 'testing-review' || !guidedTest?.current || $('testReview').open) return;
+  $('wbResumeReview').hidden = true;
+  $('testReview').showModal();
+  $('confirmTrial').focus({ preventScroll: true });
+};
+$('gazeSliderOverlay').addEventListener('cancel', event => { event.preventDefault(); finishGazeSlider(false); });
+for (const button of document.querySelectorAll('[data-wb-environment]')) {
+  button.onclick = () => { if (profile.pendingBaselineId && mode === 'idle') $('wbEnvironmentDialog').showModal(); };
+}
 $('captureStop').onclick = () => {
-  if (recorder) cancelRecording();
+  if (lightingRun) cancelLightingAdaptation();
+  else if (recorder) cancelRecording();
   else if (mode === 'gaze-calibrating') cancelGazeCalibration();
   else stopGuidedTest();
 };
 $('discardTestImprovement').onclick = () => {
+  const wasLightingVerification = !!guidedTest?.lightingAdaptation;
   guidedTest = null; $('testActions').classList.add('hidden');
   $('testSetup').classList.remove('hidden'); renderStoredTestResult();
-  setStatus('已放弃候选改进，原模型未变；本轮测试结果已保留');
+  renderLightingAdaptation();
+  setStatus(wasLightingVerification ? '光照适配验证已结束，测试结果已保留' : '已放弃候选改进，原模型未变；本轮测试结果已保留');
 };
 $('applyTestImprovement').onclick = () => {
   if (!guidedTest?.confirmationTrials?.length || !guidedTest.candidateSamples.length) return;
@@ -1778,10 +1820,21 @@ $('applyTestImprovement').onclick = () => {
   guidedTest = null; renderAll();
   setStatus(`已应用 ${count} 个人工确认的困难样本`);
 };
+let roundSelectedForDeletion = null;
 $('deleteLatestTestRun').onclick = () => {
   if (mode !== 'idle') { setStatus('请先结束当前测试，再删除本轮测试数据', 'warn'); return; }
   const run = latestSavedTestRun();
-  if (!run || !confirm('确定删除本轮测试数据吗？这会删除本轮调优和独立确认记录；已应用的训练样本不会被删除。')) return;
+  if (!run) return;
+  roundSelectedForDeletion = {profileId: profile.id, runId: run.id};
+  $('wbDeleteRound').showModal();
+};
+$('wbDeleteCancel').onclick = () => $('wbDeleteRound').close();
+$('wbDeleteRound').addEventListener('close', () => { roundSelectedForDeletion = null; });
+$('wbDeleteConfirm').onclick = () => {
+  const run = latestSavedTestRun();
+  const selected = roundSelectedForDeletion;
+  $('wbDeleteRound').close();
+  if (mode !== 'idle' || !run || selected?.profileId !== profile.id || selected.runId !== run.id) return;
   const previousRuns = profile.testRuns, previousId = profile.latestTestRunId;
   const roundIds = new Set([run.id]);
   if (run.phase === 'confirmation' && typeof run.parentId === 'string') roundIds.add(run.parentId);
@@ -1794,55 +1847,6 @@ $('deleteLatestTestRun').onclick = () => {
   guidedTest = null;
   $('testActions').classList.add('hidden'); $('testSetup').classList.remove('hidden');
   renderStoredTestResult(); setStatus('本轮测试数据已删除，可以开始下一次测试');
-};
-
-document.addEventListener('change', e => {
-  const t = e.target;
-  if (t.dataset.map) { profile.mappings[t.dataset.map][t.dataset.gesture] = t.value || undefined; persist(); }
-});
-
-$('phrases').onchange = e => { profile.board.phrases = e.target.value.split('\n').map(s => s.trim()).filter(Boolean); persist(); renderBoard(); };
-$('autoScan').onchange = e => { profile.board.autoScan = e.target.checked; persist(); updateAutoScan(); };
-$('scanInterval').onchange = e => { profile.board.scanIntervalMs = Math.max(500, +e.target.value); persist(); updateAutoScan(); };
-
-$('musicToggle').onclick = () => { beatBox.toggle(); renderMusic(); };
-$('trackFiles').onchange = e => {
-  if (mode !== 'idle') {
-    e.target.value = '';
-    setStatus('请先完成当前录制或滑块操作，再添加曲目', 'warn');
-    return;
-  }
-  const files = [...e.target.files];
-  let added = 0;
-  for (const file of files) {
-    if (tracks.length >= MAX_TRACKS) break;
-    if (!file.type.startsWith('audio/') && !/\.(mp3|wav|ogg|m4a|flac)$/i.test(file.name)) continue;
-    tracks.push({ name: file.name, url: URL.createObjectURL(file) });
-    added++;
-  }
-  e.target.value = '';
-  renderMusic();
-  if (added) setStatus(`已添加 ${added} 首本机曲目；可用眼动弹窗选择，音频不会存入眼动档案`);
-  else if (files.length) setStatus(tracks.length >= MAX_TRACKS ? '最多支持 5 首曲目' : '未添加曲目：请选择音频文件', 'warn');
-};
-trackAudio.onerror = () => {
-  if (selectedTrackIndex >= 0) setStatus(`无法播放「${tracks[selectedTrackIndex].name}」，请检查音频格式`, 'warn');
-};
-$('bpm').oninput = e => { profile.music.bpm = +e.target.value; beatBox.bpm = profile.music.bpm; $('bpmValue').textContent = e.target.value; persist(); };
-$('chords').onchange = e => { if (beatBox.setChords(e.target.value)) { profile.music.chords = e.target.value; persist(); renderMusic(); } };
-$('enableMidi').onclick = async () => {
-  if (!navigator.requestMIDIAccess) { $('midiInfo').textContent = '此浏览器不支持 Web MIDI（请用 Chrome / Edge）'; return; }
-  try {
-    const access = await navigator.requestMIDIAccess();
-    const outs = [...access.outputs.values()];
-    const sel = $('midiSelect');
-    sel.innerHTML = '<option value="">（不发送 MIDI）</option>' + outs.map(o => `<option value="${o.id}">${o.name}</option>`).join('');
-    sel.classList.remove('hidden');
-    sel.value = profile.music.midiOutputId || '';
-    beatBox.midiOut = access.outputs.get(sel.value) || null;
-    sel.onchange = () => { profile.music.midiOutputId = sel.value; beatBox.midiOut = access.outputs.get(sel.value) || null; persist(); };
-    $('midiInfo').textContent = outs.length ? `${outs.length} 个 MIDI 输出` : '没有 MIDI 输出设备（macOS：音频 MIDI 设置 → MIDI 工作室 → IAC 驱动 → 勾选「设备在线」）';
-  } catch (e) { $('midiInfo').textContent = `MIDI 不可用：${e.message}`; }
 };
 
 $('sliders').oninput = e => {
@@ -1872,8 +1876,11 @@ function restoreSettingsDefaults(system = false) {
     setStatus('请先结束录制、校准或测试，再恢复默认设置', 'warn'); return;
   }
   const source = restoreParameterDefaults(profile, { system });
+  if (system && $('delegate').value !== DEFAULT_DELEGATE) {
+    $('delegate').value = DEFAULT_DELEGATE;
+    safeSet(DELEGATE_KEY, DEFAULT_DELEGATE);
+  }
   Object.assign(segmenter.settings, profile.settings.segmenter); segmenter.reset();
-  Object.assign(engine.settings, profile.settings.engine);
   rebuildClassifier(); renderSettings();
   if (!profile.settings.cameraAssist.faceGuideEnabled) $('faceGuide').classList.add('hidden');
   if (!profile.settings.cameraAssist.lightingWarningEnabled) $('lightingWarning').classList.add('hidden');
@@ -1922,6 +1929,7 @@ for (const [id, key, valueId, suffix, scale = 1] of [
     const value = +e.target.value;
     profile.settings.cameraAssist[key] = value / scale;
     $(valueId).textContent = `${Math.round(value)}${suffix}`;
+    if (id === 'darkThreshold' || id === 'brightThreshold') updateBrightnessRuler();
   };
   $(id).onchange = persist;
 }
@@ -1967,14 +1975,17 @@ $('deleteUser').onclick = e => {
 // ---------------------------------------------------------------- users
 // Every person has their own baseline, samples, mappings and thresholds; switching swaps all of them.
 function renderUsers() {
+  $('wbSettingsUser').textContent = profile.name;
   const sel = $('userSelect');
   sel.innerHTML = listProfiles().map(u =>
     `<option value="${u.id}">${u.name}（${u.calibrated ? `${u.samples} 个样本` : '未校准'}）</option>`).join('');
   sel.value = profile.id;
 }
 function stopForSwitch() {
-  if (beatBox.playing) beatBox.stop(); clearInterval(scanTimer);
-  trackAudio.pause();
+  if ($('wbEnvironmentDialog').open) $('wbEnvironmentDialog').close();
+  if ($('wbDeleteRound').open) $('wbDeleteRound').close();
+  cancelLightingAdaptation({ silent: true });
+  clearLightingAdaptation();
   if (recorder) cancelRecording();
   if (guidedTest) { guidedTest.cancelled = true; guidedTest = null; mode = 'idle'; hidePrompt(); }
   if (gazeSliderSession) finishGazeSlider(false);
@@ -1998,11 +2009,14 @@ $('newUser').onclick = () => {
   catch (e) { setStatus(e.message, 'err'); return; }
   afterSwitch();
   document.querySelector('[data-tab="train"]').click();
-  setStatus(`已新建「${profile.name}」（可在⑤设置里改名）—— 请先做静息校准`, 'warn');
+  setStatus(`已新建「${profile.name}」（可在②设置里改名）—— 请先做静息校准`, 'warn');
 };
 $('delegate').onchange = e => safeSet(DELEGATE_KEY, e.target.value);
 window.addEventListener('focus', refreshStorageInfo);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStorageInfo(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && lightingRun) cancelLightingAdaptation();
+  if (!document.hidden) refreshStorageInfo();
+});
 setInterval(() => { if (!document.hidden) refreshStorageInfo(); }, 5000);
 
 // ---------------------------------------------------------------- boot
@@ -2010,15 +2024,16 @@ if (testFeed) {
   window.__eyeTest = {
     feed: (raw, t) => onFeatures(Float32Array.from(raw), t),
     setSettings: patch => { Object.assign(profile.settings, patch); persist(); applyProfile(); },
-    state: () => ({ mode, samples: profile.samples.length, labels: classifier.labels(), paused: engine.paused,
+    state: () => ({ mode, samples: profile.samples.length, labels: classifier.labels(),
                     user: profile.name, users: listProfiles().length, calibrated: !!activeBaseline(profile), gestures: [...profile.gestures],
                     counts: profile.samples.reduce((c, x) => (c[x.label] = (c[x.label] || 0) + 1, c), {}),
-                    boardIndex, output: $('boardOutput').textContent, chord: beatBox.chord.name,
-                    accents: beatBox.accentCount || 0, playing: beatBox.playing,
                     gazeCalibrated: validGazeCalibration(), gazeSliderOpen: !!gazeSliderSession,
-                    volume: profile.music.volume, effectIntensity: profile.music.effectIntensity }),
+                    volume: profile.music.volume }),
   };
 }
+wireWorkbenchDialogs();
+wireWorkbenchPanels();
+workbench.setSurface(activeTab);
 buildFeatureBars();
 applyProfile();
 quickExperience.init().catch(error => setStatus(`快捷体验初始化失败：${error.message}`, 'warn'));

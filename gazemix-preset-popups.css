@@ -1,0 +1,174 @@
+/* Preset LCD content on the shared SVG popup frame and curved control keys. */
+.tone-preset-popup .preset-lcd-decks { display:flex;flex:none;align-items:center;gap:5px; }
+.tone-preset-popup [data-preset-badge=A] { background:#a8cbe3;color:#182129; }
+.tone-preset-popup [data-preset-badge=B] { background:#e9dafb;color:#251e2f; }
+.tone-preset-popup .preset-lcd-plus { color:var(--playback-muted); }
+.tone-preset-popup .preset-lcd-target-copy { min-width:0;display:grid;gap:2px; }
+.tone-preset-popup .preset-lcd-target-copy > :first-child { color:var(--playback-muted);font-size:12px; }
+.tone-preset-popup .preset-lcd-target-copy > .playback-track-name { color:var(--playback-ink);font-size:clamp(14px,1.75vw,19px); }
+.tone-preset-popup .preset-lcd-list,
+.tone-preset-popup .preset-lcd-name { order:1; }
+.tone-preset-popup .preset-lcd-list {
+  --preset-columns:38px minmax(0,1fr) minmax(118px,.38fr) minmax(75px,.23fr);
+}
+.tone-preset-popup :is(.preset-lcd-table-head,.preset-lcd-row) {
+  display:grid;
+  grid-template-columns:var(--preset-columns);
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  padding:8px 12px;
+}
+.tone-preset-popup .preset-lcd-table-head {
+  padding-block:3px 6px;color:var(--playback-muted);
+  border-bottom:1px solid #53647078;font-size:12px;
+}
+#tab-gazedeck .tone-preset-popup .preset-lcd-rows {
+  list-style:none;
+  margin:0;padding:0;
+  max-height:min(36dvh,260px);
+  overflow:auto;scrollbar-width:thin;
+  scrollbar-color:#536470 transparent;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .tone-preset-popup .preset-lcd-rows .preset-lcd-row {
+  margin:0;min-height:39px;
+  padding:7px 10px;
+  border:0;border-bottom:1px solid #53647054;border-inline-start:2px solid transparent;
+  border-radius:2px;
+  text-align:start;
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .tone-preset-popup .preset-lcd-rows .preset-lcd-row[data-candidate] {
+  background:#b58b3726;border-inline-start-color:var(--playback-cursor);
+}
+.tone-preset-popup .preset-lcd-row > span { min-width:0;overflow-wrap:anywhere; }
+.tone-preset-popup .preset-lcd-row > span:nth-child(1) { color:var(--playback-muted);font-variant-numeric:tabular-nums; }
+.tone-preset-popup .preset-lcd-row > span:nth-child(2) { font-size:17px;font-weight:700; }
+.tone-preset-popup .preset-lcd-row > span:nth-child(3) { color:var(--playback-muted);font-size:13px; }
+.tone-preset-popup .preset-lcd-row > span:last-child { color:var(--playback-color);font-weight:700; }
+.tone-preset-popup .preset-lcd-row[data-candidate] > span:last-child { color:var(--playback-cursor); }
+#tab-gazedeck .tone-preset-popup .preset-lcd-empty { margin:12px 0;color:var(--playback-muted); }
+
+.tone-preset-popup .preset-lcd-name,
+.tone-preset-popup .preset-lcd-status {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  min-width:0;gap:8px 18px;
+}
+.tone-preset-popup .preset-lcd-name > :first-child { flex:1 1 220px;min-width:0; }
+.tone-preset-popup .preset-lcd-name label { display:grid;gap:4px;font-weight:700;min-width:0; }
+#tab-gazedeck.gazedeck-advanced.gazemix .tone-preset-popup .preset-lcd-name input {
+  box-sizing:border-box;
+  width:100%;min-width:0;max-width:100%;
+  min-height:34px;margin:0;
+  padding:5px 8px;border-radius:5px;
+  border:1px solid #857b5d;
+  background:#2d3239;color:var(--playback-ink);
+  font:700 clamp(15px,2vw,21px)/1.25 var(--playback-font);
+}
+.tone-preset-popup .preset-lcd-name small { color:var(--playback-muted); }
+.tone-preset-popup .preset-lcd-count {
+  display:flex;align-items:baseline;gap:8px;
+  justify-content:flex-end;
+  color:var(--playback-muted);font-size:13px;
+}
+.tone-preset-popup .preset-lcd-count strong {
+  color:var(--playback-color);
+  font-size:clamp(18px,2.5vw,25px);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+  line-height:1.2;
+}
+
+.tone-preset-popup .preset-lcd-preview { order:2;display:grid;min-width:0;gap:8px; }
+.tone-preset-popup .preset-lcd-tone {
+  --preset-color:#a8cbe3;
+  padding:10px 18px;
+  background-image:url("./assets/gazemix/preset-popup-tone-a.svg");
+}
+.tone-preset-popup .preset-lcd-tone[data-deck=B] {
+  --preset-color:#e9dafb;
+  background-image:url("./assets/gazemix/preset-popup-tone-b.svg");
+}
+.tone-preset-popup .preset-lcd-tone:not([data-comparison]) {
+  display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,4fr);gap:9px;
+  align-items:center;
+}
+.tone-preset-popup .preset-lcd-tone-head {
+  display:flex;align-items:center;justify-content:space-between;
+  min-width:0;gap:8px;padding:0;border:0;background:transparent;
+}
+.tone-preset-popup .preset-lcd-tone[data-comparison] .preset-lcd-tone-head {
+  border-bottom:1px solid #64778370;padding-bottom:6px;margin-bottom:4px;
+}
+.tone-preset-popup .preset-lcd-tone-target { display:flex;align-items:center;min-width:0;gap:8px; }
+.tone-preset-popup .preset-lcd-tone-target strong { min-width:0;overflow-wrap:anywhere;font-size:15px; }
+.tone-preset-popup .preset-lcd-tone-target .playback-deck { min-width:24px;min-height:24px;font-size:15px; }
+.tone-preset-popup .preset-lcd-comparison-label { color:var(--playback-muted);font-size:12px;white-space:nowrap; }
+.tone-preset-popup .preset-lcd-banks { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0; }
+.tone-preset-popup .preset-lcd-bank { min-width:0;padding-inline:7px; }
+.tone-preset-popup .preset-lcd-bank + .preset-lcd-bank { border-inline-start:1px solid #64778366; }
+.tone-preset-popup .preset-lcd-bank-label {
+  display:flex;align-items:center;gap:6px;
+  color:var(--playback-muted);font-size:11px;font-weight:700;letter-spacing:.06em;
+}
+.tone-preset-popup .preset-lcd-bank-label::after { content:"";flex:1;height:1px;background:#6477834d; }
+.tone-preset-popup .preset-lcd-bank-label > span { letter-spacing:0;color:var(--preset-color); }
+.tone-preset-popup .preset-lcd-meters { display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); }
+.tone-preset-popup .preset-lcd-meter {
+  display:grid;justify-items:center;align-content:start;gap:2px;
+  min-width:0;padding:4px 3px 0;
+  color:var(--preset-color);text-align:center;
+}
+.tone-preset-popup .preset-lcd-meter + .preset-lcd-meter { border-inline-start:1px solid #64778340; }
+.tone-preset-popup .preset-lcd-meter-label { color:var(--playback-muted);font-size:12px;font-weight:700; }
+.tone-preset-popup .preset-lcd-reading {
+  display:inline-flex;align-items:baseline;justify-content:center;flex-wrap:wrap;
+  max-width:100%;gap:2px 3px;
+  font-variant-numeric:tabular-nums;
+}
+.tone-preset-popup .preset-lcd-reading strong { font-size:clamp(15px,2.1vw,23px);line-height:1.1; }
+.tone-preset-popup .preset-lcd-reading small { font-size:11px; }
+.tone-preset-popup .preset-lcd-digits svg { height:.78em;width:auto;max-width:100%; }
+.tone-preset-popup .preset-lcd-before { color:var(--playback-muted);font-size:12px; }
+.tone-preset-popup .preset-lcd-switch { color:var(--playback-muted);font-size:12px;white-space:normal; }
+.tone-preset-popup .preset-lcd-meter[data-off]:not([data-change]),
+.tone-preset-popup [data-comparison] .preset-lcd-meter:not([data-change]) { color:var(--playback-muted); }
+.tone-preset-popup .preset-lcd-meter[data-change] .preset-lcd-meter-label { color:var(--playback-ink); }
+.tone-preset-popup .preset-lcd-tone [data-switch-change] { color:var(--playback-cursor); }
+
+.tone-preset-popup .preset-lcd-status {
+  order:3;padding:11px 23px;
+  background-image:url("./assets/gazemix/preset-popup-status.svg");
+}
+.tone-preset-popup .preset-lcd-status > :first-child { min-width:0;flex:1 1 230px; }
+#tab-gazedeck.gazedeck-advanced.gazemix .tone-preset-popup .preset-lcd-status p {
+  margin:0;overflow-wrap:anywhere;color:var(--playback-muted);
+  font:600 13px/1.35 var(--playback-font);
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .tone-preset-popup .preset-lcd-status p[role=status] {
+  color:var(--playback-color);
+}
+#tab-gazedeck.gazedeck-advanced.gazemix .tone-preset-popup #deckPopupState {
+  padding:0;border:0;
+}
+#tab-gazedeck .tone-preset-popup #deckPopupInstructions { display:block; }
+#tab-gazedeck.gazedeck-advanced.gazemix .tone-preset-popup .preset-lcd-status:is([data-state=error],[data-state=observing]) p[role=status] {
+  color:var(--playback-cursor);
+}
+#tab-gazedeck .tone-preset-popup .preset-visually-hidden:not(:focus-within) {
+  position:absolute;width:1px;height:1px;min-width:0;
+  margin:-1px;padding:0;clip-path:inset(50%);overflow:hidden;
+}
+#tab-gazedeck .tone-preset-popup .preset-visually-hidden:focus-within { order:2; }
+@media (max-width:600px) {
+  .tone-preset-popup .preset-lcd-list { --preset-columns:18px minmax(0,1fr) minmax(0,.6fr) minmax(0,.43fr); }
+  .tone-preset-popup :is(.preset-lcd-table-head,.preset-lcd-row) { gap:5px;padding-inline:5px; }
+  #tab-gazedeck.gazedeck-advanced.gazemix .tone-preset-popup .preset-lcd-rows .preset-lcd-row { padding-inline:4px; }
+  .tone-preset-popup .preset-lcd-row > span:nth-child(2) { font-size:14px; }
+  .tone-preset-popup .preset-lcd-row > span:nth-child(3) { font-size:12px; }
+  .tone-preset-popup .preset-lcd-tone,
+  .tone-preset-popup .preset-lcd-tone:not([data-comparison]) { display:grid;grid-template-columns:minmax(0,1fr);padding:10px; }
+  .tone-preset-popup .preset-lcd-banks { grid-template-columns:minmax(0,1fr);gap:7px; }
+  .tone-preset-popup .preset-lcd-bank { padding-inline:0; }
+  .tone-preset-popup .preset-lcd-bank + .preset-lcd-bank { border-inline-start:0;border-top:1px solid #64778340; }
+  .tone-preset-popup .preset-lcd-status { padding:9px 15px;gap:4px; }
+}

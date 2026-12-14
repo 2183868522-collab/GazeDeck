@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="316 212 1048 566" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="gazemix-cut-slope" x1="12%" x2="18%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#0d0f11" stop-opacity="1" />
+      <stop offset="30%" stop-color="#191c20" stop-opacity="1" />
+      <stop offset="72%" stop-color="#33383e" stop-opacity="1" />
+      <stop offset="100%" stop-color="#6a7378" stop-opacity="1" />
+    </linearGradient>
+    <pattern id="gazemix-grain" width="80" height="80" patternUnits="userSpaceOnUse">
+      <rect width="80" height="80" filter="url(#gazemix-satin)" />
+    </pattern>
+    <filter id="gazemix-satin" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".58 .86" numOctaves="2" seed="31" stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+  </defs>
+  <g transform="translate(320 216) scale(0.962963 0.799419) translate(-300 -216)">
+    <path d="M372 216H1308Q1334 216 1349 235L1370 261Q1380 275 1380 298V820Q1380 839 1370 855L1349 885Q1334 904 1308 904H372Q346 904 331 885L310 855Q300 839 300 820V298Q300 275 310 261L331 235Q346 216 372 216Z" fill="#060a0b" opacity=".86" transform="translate(0 9)" />
+    <path d="M372 216H1308Q1334 216 1349 235L1370 261Q1380 275 1380 298V820Q1380 839 1370 855L1349 885Q1334 904 1308 904H372Q346 904 331 885L310 855Q300 839 300 820V298Q300 275 310 261L331 235Q346 216 372 216Z" fill="#bac3ca" stroke="#586e6a" stroke-width="1.6" />
+    <path d="M372 216H1308Q1334 216 1349 235L1370 261Q1380 275 1380 298V820Q1380 839 1370 855L1349 885Q1334 904 1308 904H372Q346 904 331 885L310 855Q300 839 300 820V298Q300 275 310 261L331 235Q346 216 372 216Z" fill="url(#gazemix-grain)" opacity=".09" />
+    <path d="M378 229H1302Q1323 229 1337 247L1357 272Q1367 287 1367 302V818Q1367 834 1356 850L1337 875Q1323 892 1302 892H378Q357 892 343 875L324 850Q313 834 313 818V302Q313 287 323 272L343 247Q357 229 378 229Z" fill="#2d3239" stroke="url(#gazemix-cut-slope)" stroke-width="3" stroke-opacity=".82" />
+  </g>
+</svg>

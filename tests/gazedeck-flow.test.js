@@ -48,8 +48,7 @@ test('long blink observation freezes navigation, popup movement, save and undo',
 });
 
 test('playback toggles, seek saves, deck switch and one-step undo', () => {
-  const f = home(); f.tracks[0].duration = 240;
-  f.dispatch('下看'); f.dispatch('左看'); assert.equal(f.deck.playing, true);
+  const f = home(); f.dispatch('下看'); f.dispatch('左看'); assert.equal(f.deck.playing, true);
   f.dispatch('右看'); f.setPopupValue(90); f.dispatch('下看'); assert.equal(f.deck.position, 90);
   f.dispatch('下看'); assert.equal(f.state.deck, 'B'); assert.equal(f.deck.playing, false);
   f.dispatch('双眨'); assert.equal(f.state.deck, 'A'); assert.equal(f.deck.playing, true);
@@ -123,7 +122,7 @@ test('every popup restores its opening value on up without closing or changing t
 });
 
 test('untouched/restored seek popup never seeks backward; explicit seek undo keeps subsequently elapsed time', () => {
-  const f = home(); f.tracks[0].duration = 240; f.deck.position = 30; f.deck.playing = true;
+  const f = home(); f.deck.position = 30; f.deck.playing = true;
   f.open('seek'); f.deck.position = 40; f.dispatch('下看'); assert.equal(f.deck.position, 40);
   f.open('seek'); f.setPopupValue(90); f.deck.position = 50; f.dispatch('上看'); f.dispatch('下看'); assert.equal(f.deck.position, 50);
   f.open('seek'); f.setPopupValue(90); f.dispatch('下看');

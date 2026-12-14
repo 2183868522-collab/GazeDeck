@@ -64,7 +64,7 @@ export function updateMixerDeck(root,id,{name,elapsed,duration,bpm,volume,volume
   if(unit){unit.dataset.mixUnit='';setText(unit,volumeUnit);}
   field('volumePct')?.setAttribute('font-size',volumeUnit==='dB'?'22':'27');
   field('volumeMeter')?.querySelectorAll('[data-gazemix-level-step]').forEach(step=>{
-    step.setAttribute('fill',id==='A'?'#a0e0c9':'#ccc0eb');
+    step.setAttribute('fill',id==='A'?'#a8cbe3':'#e9dafb');
     step.setAttribute('opacity',Number.isFinite(meterLevel)&&Number(step.dataset.gazemixLevelStep)<=Math.round(Math.max(0,Math.min(1,meterLevel))*10)?'1':'.13');
   });
   const transport=field('transportIcon');

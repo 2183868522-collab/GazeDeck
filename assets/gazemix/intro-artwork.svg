@@ -1,0 +1,269 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="180 198 1320 725">
+  <!-- GazeDeck startup instrument surfaces. HTML supplies readouts and controls. -->
+  <defs>
+    <linearGradient id="intro-art-gazemix-target-body" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#909ea9" />
+      <stop offset="48%" stop-color="#bac3ca" />
+      <stop offset="100%" stop-color="#919faa" />
+    </linearGradient>
+    <linearGradient id="intro-art-gazemix-face-sheen" x1="14%" y1="0%" x2="86%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity=".055" />
+      <stop offset="45%" stop-color="#000000" stop-opacity=".012" />
+      <stop offset="100%" stop-color="#000000" stop-opacity=".15" />
+    </linearGradient>
+    <clipPath id="intro-art-gazemix-screen-clip">
+      <use href="#intro-art-gazemix-outline-display" />
+    </clipPath>
+    <clipPath id="intro-art-gazemix-target-clip">
+      <use href="#intro-art-gazemix-outline-target" />
+    </clipPath>
+    <filter id="intro-art-gazemix-outer-edge-feather" x="-12%" y="-20%" width="124%" height="140%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="16" />
+    </filter>
+    <linearGradient id="intro-art-gazemix-cut-slope" x1="12%" x2="18%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#0d0f11" stop-opacity="1" />
+      <stop offset="30%" stop-color="#191c20" stop-opacity="1" />
+      <stop offset="72%" stop-color="#33383e" stop-opacity="1" />
+      <stop offset="100%" stop-color="#6a7378" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="intro-art-gazemix-glass-edge" x1="0%" x2="0%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#25282b" stop-opacity=".92" />
+      <stop offset="36%" stop-color="#383d42" stop-opacity=".64" />
+      <stop offset="76%" stop-color="#51585c" stop-opacity=".24" />
+      <stop offset="100%" stop-color="#778186" stop-opacity=".42" />
+    </linearGradient>
+    <filter id="intro-art-gazemix-contact-soften" x="-8%" y="-25%" width="116%" height="150%">
+      <feGaussianBlur stdDeviation="1" />
+    </filter>
+    <filter id="intro-art-gazemix-satin" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".58 .86" numOctaves="2" seed="31" stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <pattern id="intro-art-gazemix-grain" width="80" height="80" patternUnits="userSpaceOnUse">
+      <rect width="80" height="80" filter="url(#intro-art-gazemix-satin)" />
+    </pattern>
+    <pattern id="intro-art-gazemix-lcd-matrix" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="3" height="3" fill="#ffffff" fill-opacity=".015" />
+    </pattern>
+    <path id="intro-art-gazemix-outline-target" d="M595 207L1085 207L1091.89 207.01L1099.2 207.05L1106.89 207.16L1114.93 207.39L1123.28 207.74L1131.91 208.27L1140.79 208.98L1149.88 209.91L1159.15 211.07L1168.57 212.47L1178.12 214.15L1187.76 216.1L1197.48 218.33L1207.24 220.85L1217.04 223.67L1226.85 226.8L1236.65 230.22L1246.43 233.94L1256.17 237.96L1265.85 242.27L1275.46 246.88L1284.98 251.77L1294.41 256.94L1303.72 262.38L1312.91 268.1L1321.97 274.07L1330.87 280.29L1339.62 286.76L1348.19 293.48L1356.57 300.42L1364.76 307.6L1372.75 315.01L1380.51 322.63L1388.04 330.48L1395.32 338.54L1402.33 346.82L1409.07 355.32L1415.51 364.02L1421.63 372.94L1427.42 382.05L1432.83 391.35L1437.86 400.83L1442.47 410.47L1446.64 420.23L1450.35 430.07L1453.59 439.96L1456.33 449.82L1458.6 459.59L1460.4 469.2L1461.76 478.56L1462.74 487.59L1463.38 496.21L1463.75 504.34L1463.93 511.89L1463.99 518.8L1464 525L1464 593L1463.99 599.2L1463.93 606.11L1463.75 613.66L1463.38 621.79L1462.74 630.41L1461.76 639.44L1460.4 648.8L1458.6 658.41L1456.33 668.18L1453.59 678.04L1450.35 687.93L1446.64 697.77L1442.47 707.53L1437.86 717.17L1432.83 726.65L1427.42 735.95L1421.63 745.06L1415.51 753.98L1409.07 762.68L1402.33 771.18L1395.32 779.46L1388.04 787.52L1380.51 795.37L1372.75 802.99L1364.76 810.4L1356.57 817.58L1348.19 824.52L1339.62 831.24L1330.87 837.71L1321.97 843.93L1312.91 849.9L1303.72 855.62L1294.41 861.06L1284.98 866.23L1275.46 871.12L1265.85 875.73L1256.17 880.04L1246.43 884.06L1236.65 887.78L1226.85 891.2L1217.04 894.33L1207.24 897.15L1197.48 899.67L1187.76 901.9L1178.12 903.85L1168.57 905.53L1159.15 906.93L1149.88 908.09L1140.79 909.02L1131.91 909.73L1123.28 910.26L1114.93 910.61L1106.89 910.84L1099.2 910.95L1091.89 910.99L1085 911L595 911L588.11 910.99L580.8 910.95L573.11 910.84L565.07 910.61L556.72 910.26L548.09 909.73L539.21 909.02L530.12 908.09L520.85 906.93L511.43 905.53L501.88 903.85L492.24 901.9L482.52 899.67L472.76 897.15L462.96 894.33L453.15 891.2L443.35 887.78L433.57 884.06L423.83 880.04L414.15 875.73L404.54 871.12L395.02 866.23L385.59 861.06L376.28 855.62L367.09 849.9L358.03 843.93L349.13 837.71L340.38 831.24L331.81 824.52L323.43 817.58L315.24 810.4L307.25 802.99L299.49 795.37L291.96 787.52L284.68 779.46L277.67 771.18L270.93 762.68L264.49 753.98L258.37 745.06L252.58 735.95L247.17 726.65L242.14 717.17L237.53 707.53L233.36 697.77L229.65 687.93L226.41 678.04L223.67 668.18L221.4 658.41L219.6 648.8L218.24 639.44L217.26 630.41L216.62 621.79L216.25 613.66L216.07 606.11L216.01 599.2L216 593L216 525L216.01 518.8L216.07 511.89L216.25 504.34L216.62 496.21L217.26 487.59L218.24 478.56L219.6 469.2L221.4 459.59L223.67 449.82L226.41 439.96L229.65 430.07L233.36 420.23L237.53 410.47L242.14 400.83L247.17 391.35L252.58 382.05L258.37 372.94L264.49 364.02L270.93 355.32L277.67 346.82L284.68 338.54L291.96 330.48L299.49 322.63L307.25 315.01L315.24 307.6L323.43 300.42L331.81 293.48L340.38 286.76L349.13 280.29L358.03 274.07L367.09 268.1L376.28 262.38L385.59 256.94L395.02 251.77L404.54 246.88L414.15 242.27L423.83 237.96L433.57 233.94L443.35 230.22L453.15 226.8L462.96 223.67L472.76 220.85L482.52 218.33L492.24 216.1L501.88 214.15L511.43 212.47L520.85 211.07L530.12 209.91L539.21 208.98L548.09 208.27L556.72 207.74L565.07 207.39L573.11 207.16L580.8 207.05L588.11 207.01Z" />
+    <path id="intro-art-gazemix-outline-display" d="M595 285L1085 285L1091.68 285.01L1098.38 285.05L1105.1 285.16L1111.87 285.37L1118.68 285.7L1125.55 286.18L1132.48 286.83L1139.46 287.67L1146.51 288.71L1153.61 289.98L1160.77 291.47L1167.97 293.2L1175.22 295.18L1182.5 297.41L1189.8 299.9L1197.11 302.64L1204.43 305.64L1211.74 308.89L1219.02 312.39L1226.26 316.13L1233.44 320.12L1240.56 324.34L1247.59 328.78L1254.53 333.44L1261.34 338.3L1268.03 343.36L1274.56 348.59L1280.94 354L1287.13 359.56L1293.13 365.27L1298.92 371.1L1304.49 377.05L1309.83 383.1L1314.92 389.24L1319.76 395.45L1324.33 401.72L1328.62 408.04L1332.63 414.39L1336.36 420.77L1339.79 427.16L1342.93 433.54L1345.78 439.91L1348.33 446.27L1350.6 452.59L1352.59 458.88L1354.3 465.12L1355.74 471.32L1356.94 477.47L1357.9 483.56L1358.65 489.61L1359.2 495.6L1359.58 501.55L1359.82 507.45L1359.95 513.32L1359.99 519.17L1360 525L1360 593L1359.99 598.83L1359.95 604.68L1359.82 610.55L1359.58 616.45L1359.2 622.4L1358.65 628.39L1357.9 634.44L1356.94 640.53L1355.74 646.68L1354.3 652.88L1352.59 659.12L1350.6 665.41L1348.33 671.73L1345.78 678.09L1342.93 684.46L1339.79 690.84L1336.36 697.23L1332.63 703.61L1328.62 709.96L1324.33 716.28L1319.76 722.55L1314.92 728.76L1309.83 734.9L1304.49 740.95L1298.92 746.9L1293.13 752.73L1287.13 758.44L1280.94 764L1274.56 769.41L1268.03 774.64L1261.34 779.7L1254.53 784.56L1247.59 789.22L1240.56 793.66L1233.44 797.88L1226.26 801.87L1219.02 805.61L1211.74 809.11L1204.43 812.36L1197.11 815.36L1189.8 818.1L1182.5 820.59L1175.22 822.82L1167.97 824.8L1160.77 826.53L1153.61 828.02L1146.51 829.29L1139.46 830.33L1132.48 831.17L1125.55 831.82L1118.68 832.3L1111.87 832.63L1105.1 832.84L1098.38 832.95L1091.68 832.99L1085 833L595 833L588.32 832.99L581.62 832.95L574.9 832.84L568.13 832.63L561.32 832.3L554.45 831.82L547.52 831.17L540.54 830.33L533.49 829.29L526.39 828.02L519.23 826.53L512.03 824.8L504.78 822.82L497.5 820.59L490.2 818.1L482.89 815.36L475.57 812.36L468.26 809.11L460.98 805.61L453.74 801.87L446.56 797.88L439.44 793.66L432.41 789.22L425.47 784.56L418.66 779.7L411.97 774.64L405.44 769.41L399.06 764L392.87 758.44L386.87 752.73L381.08 746.9L375.51 740.95L370.17 734.9L365.08 728.76L360.24 722.55L355.67 716.28L351.38 709.96L347.37 703.61L343.64 697.23L340.21 690.84L337.07 684.46L334.22 678.09L331.67 671.73L329.4 665.41L327.41 659.12L325.7 652.88L324.26 646.68L323.06 640.53L322.1 634.44L321.35 628.39L320.8 622.4L320.42 616.45L320.18 610.55L320.05 604.68L320.01 598.83L320 593L320 525L320.01 519.17L320.05 513.32L320.18 507.45L320.42 501.55L320.8 495.6L321.35 489.61L322.1 483.56L323.06 477.47L324.26 471.32L325.7 465.12L327.41 458.88L329.4 452.59L331.67 446.27L334.22 439.91L337.07 433.54L340.21 427.16L343.64 420.77L347.37 414.39L351.38 408.04L355.67 401.72L360.24 395.45L365.08 389.24L370.17 383.1L375.51 377.05L381.08 371.1L386.87 365.27L392.87 359.56L399.06 354L405.44 348.59L411.97 343.36L418.66 338.3L425.47 333.44L432.41 328.78L439.44 324.34L446.56 320.12L453.74 316.13L460.98 312.39L468.26 308.89L475.57 305.64L482.89 302.64L490.2 299.9L497.5 297.41L504.78 295.18L512.03 293.2L519.23 291.47L526.39 289.98L533.49 288.71L540.54 287.67L547.52 286.83L554.45 286.18L561.32 285.7L568.13 285.37L574.9 285.16L581.62 285.05L588.32 285.01Z" />
+    <linearGradient id="intro-art-gazemix-target-edge" x1="25%" y1="0%" x2="68%" y2="100%">
+      <stop offset="0%" stop-color="#edf3f7" />
+      <stop offset="35%" stop-color="#cad6de" />
+      <stop offset="68%" stop-color="#8b9ba6" />
+      <stop offset="100%" stop-color="#687b87" />
+    </linearGradient>
+    <linearGradient id="intro-art-gazemix-display-seat" x1="28%" y1="0%" x2="66%" y2="100%">
+      <stop offset="0%" stop-color="#080808" />
+      <stop offset="38%" stop-color="#242a2e" />
+      <stop offset="75%" stop-color="#788a96" />
+      <stop offset="100%" stop-color="#cedbe4" />
+    </linearGradient>
+    <linearGradient id="intro-art-speed-key-face" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4d718b" />
+      <stop offset="51%" stop-color="#577c94" />
+      <stop offset="100%" stop-color="#385669" />
+    </linearGradient>
+    <path d="M1173.70 311.00L1168.25 311.00Q1180.51 311.00 1180.52 311.01L1181.39 311.29Q1181.40 311.30 1181.53 311.35L1188.41 313.87Q1188.54 313.92 1188.67 313.97L1195.56 316.74Q1195.68 316.79 1195.81 316.84L1202.69 319.84Q1202.82 319.89 1202.95 319.96L1209.80 323.18Q1209.92 323.24 1210.05 323.31L1216.86 326.75Q1216.99 326.82 1217.12 326.88L1223.87 330.56Q1224.00 330.63 1224.12 330.70L1230.82 334.59Q1230.95 334.67 1231.07 334.74L1237.68 338.83Q1237.81 338.91 1237.93 338.99L1244.46 343.28Q1244.58 343.36 1244.70 343.45L1251.11 347.93Q1251.23 348.01 1251.35 348.10L1257.64 352.76Q1257.76 352.85 1257.87 352.94L1264.02 357.76Q1264.13 357.85 1264.24 357.94L1270.25 362.93Q1270.36 363.02 1270.47 363.12L1276.29 368.24Q1276.40 368.34 1276.50 368.43L1282.15 373.70Q1282.25 373.79 1282.36 373.89L1287.80 379.27Q1287.91 379.37 1288.00 379.47L1293.24 384.95Q1293.34 385.06 1293.44 385.16L1298.46 390.74Q1298.55 390.84 1298.64 390.95L1303.43 396.60Q1303.52 396.71 1303.61 396.82L1308.16 402.54Q1308.25 402.65 1308.33 402.75L1312.63 408.53Q1312.71 408.64 1312.78 408.75L1316.82 414.57Q1316.89 414.68 1316.96 414.79L1320.74 420.64Q1320.81 420.75 1320.85 420.82L1322.96 424.36Q1323.00 424.43 1323.00 427.61L1323.00 597.82Q1323.00 601.00 1305.61 601.00L374.39 601.00Q357.00 601.00 357.00 597.82L357.00 427.61Q357.00 424.43 357.04 424.36L359.15 420.82Q359.19 420.75 359.26 420.64L363.04 414.79Q363.11 414.68 363.18 414.57L367.22 408.75Q367.29 408.64 367.37 408.53L371.67 402.75Q371.75 402.65 371.84 402.54L376.39 396.82Q376.48 396.71 376.57 396.60L381.36 390.95Q381.45 390.84 381.54 390.74L386.56 385.16Q386.66 385.06 386.76 384.95L392.00 379.47Q392.09 379.37 392.20 379.27L397.64 373.89Q397.75 373.79 397.85 373.70L403.50 368.43Q403.60 368.34 403.71 368.24L409.53 363.12Q409.64 363.02 409.75 362.93L415.76 357.94Q415.87 357.85 415.98 357.76L422.13 352.94Q422.24 352.85 422.36 352.76L428.65 348.10Q428.77 348.01 428.89 347.93L435.30 343.45Q435.42 343.36 435.54 343.28L442.07 338.99Q442.19 338.91 442.32 338.83L448.93 334.74Q449.05 334.67 449.18 334.59L455.88 330.70Q456.00 330.63 456.13 330.56L462.88 326.88Q463.01 326.82 463.14 326.75L469.95 323.31Q470.08 323.24 470.20 323.18L477.05 319.96Q477.18 319.89 477.31 319.84L484.19 316.84Q484.32 316.79 484.44 316.74L491.33 313.97Q491.46 313.92 491.59 313.87L498.47 311.35Q498.60 311.30 498.61 311.29L499.48 311.01Q499.49 311.00 511.75 311.00Z" id="intro-art-speed-well-intro-welcome-console" />
+    <clipPath id="intro-art-speed-well-intro-welcome-console-clip">
+      <use href="#intro-art-speed-well-intro-welcome-console" />
+    </clipPath>
+    <path d="M829.23 614.00L825.41 614.00Q834.00 614.00 834.00 615.21L834.00 679.79Q834.00 681.00 825.41 681.00L365.59 681.00Q357.00 681.00 357.00 679.79L357.00 615.21Q357.00 614.00 365.59 614.00Z" id="intro-art-speed-well-intro-welcome-system" />
+    <clipPath id="intro-art-speed-well-intro-welcome-system-clip">
+      <use href="#intro-art-speed-well-intro-welcome-system" />
+    </clipPath>
+    <path d="M850.77 681.00L854.59 681.00Q846.00 681.00 846.00 679.79L846.00 615.21Q846.00 614.00 854.59 614.00L1314.41 614.00Q1323.00 614.00 1323.00 615.21L1323.00 679.79Q1323.00 681.00 1314.41 681.00Z" id="intro-art-speed-well-intro-welcome-device" />
+    <clipPath id="intro-art-speed-well-intro-welcome-device-clip">
+      <use href="#intro-art-speed-well-intro-welcome-device" />
+    </clipPath>
+    <path d="M1313.09 694.00L1305.37 694.00Q1322.75 694.00 1322.71 694.06L1320.84 697.19Q1320.81 697.25 1320.74 697.36L1316.96 703.21Q1316.89 703.32 1316.82 703.43L1312.78 709.25Q1312.71 709.36 1312.63 709.47L1308.33 715.25Q1308.25 715.35 1308.16 715.46L1303.61 721.18Q1303.52 721.29 1303.43 721.40L1298.64 727.05Q1298.55 727.16 1298.46 727.26L1293.44 732.84Q1293.34 732.94 1293.24 733.05L1288.00 738.53Q1287.91 738.63 1287.80 738.73L1282.36 744.11Q1282.25 744.21 1282.15 744.30L1276.50 749.57Q1276.40 749.66 1276.29 749.76L1270.47 754.88Q1270.36 754.98 1270.25 755.07L1264.24 760.06Q1264.13 760.15 1264.02 760.24L1257.87 765.06Q1257.76 765.15 1257.64 765.24L1251.35 769.90Q1251.23 769.99 1251.11 770.07L1244.70 774.55Q1244.58 774.64 1244.46 774.72L1237.93 779.01Q1237.81 779.09 1237.68 779.17L1231.07 783.26Q1230.95 783.33 1230.82 783.41L1224.12 787.30Q1224.00 787.37 1223.87 787.44L1217.12 791.12Q1216.99 791.18 1216.86 791.25L1210.05 794.69Q1209.92 794.76 1209.80 794.82L1202.95 798.04Q1202.82 798.11 1202.69 798.16L1195.81 801.16Q1195.68 801.21 1195.56 801.26L1188.67 804.03Q1188.54 804.08 1188.41 804.13L1181.53 806.65Q1181.40 806.70 1181.28 806.74L1174.41 809.04Q1174.28 809.08 1174.16 809.11L1168.00 810.97Q1167.88 811.00 1156.08 811.00L523.92 811.00Q512.12 811.00 512.00 810.97L505.84 809.11Q505.72 809.08 505.59 809.04L498.72 806.74Q498.60 806.70 498.47 806.65L491.59 804.13Q491.46 804.08 491.33 804.03L484.44 801.26Q484.32 801.21 484.19 801.16L477.31 798.16Q477.18 798.11 477.05 798.04L470.20 794.82Q470.08 794.76 469.95 794.69L463.14 791.25Q463.01 791.18 462.88 791.12L456.13 787.44Q456.00 787.37 455.88 787.30L449.18 783.41Q449.05 783.33 448.93 783.26L442.32 779.17Q442.19 779.09 442.07 779.01L435.54 774.72Q435.42 774.64 435.30 774.55L428.89 770.07Q428.77 769.99 428.65 769.90L422.36 765.24Q422.24 765.15 422.13 765.06L415.98 760.24Q415.87 760.15 415.76 760.06L409.75 755.07Q409.64 754.98 409.53 754.88L403.71 749.76Q403.60 749.66 403.50 749.57L397.85 744.30Q397.75 744.21 397.64 744.11L392.20 738.73Q392.09 738.63 392.00 738.53L386.76 733.05Q386.66 732.94 386.56 732.84L381.54 727.26Q381.45 727.16 381.36 727.05L376.57 721.40Q376.48 721.29 376.39 721.18L371.84 715.46Q371.75 715.35 371.67 715.25L367.37 709.47Q367.29 709.36 367.22 709.25L363.18 703.43Q363.11 703.32 363.04 703.21L359.26 697.36Q359.19 697.25 359.16 697.19L357.29 694.06Q357.25 694.00 374.63 694.00Z" id="intro-art-speed-well-intro-welcome-actions" />
+    <clipPath id="intro-art-speed-well-intro-welcome-actions-clip">
+      <use href="#intro-art-speed-well-intro-welcome-actions" />
+    </clipPath>
+    <path d="M1154.08 305.00L1148.95 305.00Q1160.49 305.00 1160.61 305.03L1167.05 306.76Q1167.17 306.79 1167.30 306.83L1174.15 308.88Q1174.28 308.92 1174.41 308.96L1181.28 311.26Q1181.40 311.30 1181.53 311.35L1188.41 313.87Q1188.54 313.92 1188.67 313.97L1195.56 316.74Q1195.68 316.79 1195.81 316.84L1202.69 319.84Q1202.82 319.89 1202.95 319.96L1209.80 323.18Q1209.92 323.24 1210.05 323.31L1216.86 326.75Q1216.99 326.82 1217.12 326.88L1223.87 330.56Q1224.00 330.63 1224.12 330.70L1230.82 334.59Q1230.95 334.67 1231.07 334.74L1237.68 338.83Q1237.81 338.91 1237.93 338.99L1244.46 343.28Q1244.58 343.36 1244.70 343.45L1251.11 347.93Q1251.23 348.01 1251.35 348.10L1257.64 352.76Q1257.76 352.85 1257.87 352.94L1264.02 357.76Q1264.13 357.85 1264.24 357.94L1270.25 362.93Q1270.36 363.02 1270.47 363.12L1276.29 368.24Q1276.40 368.34 1276.43 368.37L1278.15 369.97Q1278.18 370.00 1262.41 370.00L417.59 370.00Q401.82 370.00 401.85 369.97L403.57 368.37Q403.60 368.34 403.71 368.24L409.53 363.12Q409.64 363.02 409.75 362.93L415.76 357.94Q415.87 357.85 415.98 357.76L422.13 352.94Q422.24 352.85 422.36 352.76L428.65 348.10Q428.77 348.01 428.89 347.93L435.30 343.45Q435.42 343.36 435.54 343.28L442.07 338.99Q442.19 338.91 442.32 338.83L448.93 334.74Q449.05 334.67 449.18 334.59L455.88 330.70Q456.00 330.63 456.13 330.56L462.88 326.88Q463.01 326.82 463.14 326.75L469.95 323.31Q470.08 323.24 470.20 323.18L477.05 319.96Q477.18 319.89 477.31 319.84L484.19 316.84Q484.32 316.79 484.44 316.74L491.33 313.97Q491.46 313.92 491.59 313.87L498.47 311.35Q498.60 311.30 498.72 311.26L505.59 308.96Q505.72 308.92 505.85 308.88L512.70 306.83Q512.83 306.79 512.95 306.76L519.39 305.03Q519.51 305.00 531.05 305.00Z" id="intro-art-speed-well-intro-instrument-readiness" />
+    <clipPath id="intro-art-speed-well-intro-instrument-readiness-clip">
+      <use href="#intro-art-speed-well-intro-instrument-readiness" />
+    </clipPath>
+    <path d="M844.42 380.00L840.76 380.00Q849.00 380.00 849.00 386.32L849.00 724.68Q849.00 731.00 840.65 731.00L393.26 731.00Q384.91 731.00 384.84 730.93L381.51 727.23Q381.45 727.16 381.36 727.05L376.57 721.40Q376.48 721.29 376.39 721.18L371.84 715.46Q371.75 715.35 371.67 715.25L367.37 709.47Q367.29 709.36 367.22 709.25L363.18 703.43Q363.11 703.32 363.04 703.21L359.26 697.36Q359.19 697.25 359.15 697.18L357.04 693.64Q357.00 693.57 357.00 688.73L357.00 429.27Q357.00 424.43 357.04 424.36L359.15 420.82Q359.19 420.75 359.26 420.64L363.04 414.79Q363.11 414.68 363.18 414.57L367.22 408.75Q367.29 408.64 367.37 408.53L371.67 402.75Q371.75 402.65 371.84 402.54L376.39 396.82Q376.48 396.71 376.57 396.60L381.36 390.95Q381.45 390.84 381.54 390.74L386.56 385.16Q386.66 385.06 386.74 384.96L391.40 380.09Q391.49 380.00 399.72 380.00Z" id="intro-art-speed-well-intro-instrument-camera-monitor" />
+    <clipPath id="intro-art-speed-well-intro-instrument-camera-monitor-clip">
+      <use href="#intro-art-speed-well-intro-instrument-camera-monitor" />
+    </clipPath>
+    <path d="M864.60 461.00L868.28 461.00Q860.00 461.00 860.00 459.54L860.00 381.46Q860.00 380.00 867.71 380.00L1280.80 380.00Q1288.51 380.00 1288.60 380.09L1293.26 384.96Q1293.34 385.06 1293.44 385.16L1298.46 390.74Q1298.55 390.84 1298.64 390.95L1303.43 396.60Q1303.52 396.71 1303.61 396.82L1308.16 402.54Q1308.25 402.65 1308.33 402.75L1312.63 408.53Q1312.71 408.64 1312.78 408.75L1316.82 414.57Q1316.89 414.68 1316.95 414.77L1319.94 419.41Q1320.00 419.50 1320.00 420.25L1320.00 460.25Q1320.00 461.00 1311.72 461.00Z" id="intro-art-speed-well-intro-instrument-setup-diagnostic-rest" />
+    <clipPath id="intro-art-speed-well-intro-instrument-setup-diagnostic-rest-clip">
+      <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-rest" />
+    </clipPath>
+    <path d="M864.60 551.00L868.28 551.00Q860.00 551.00 860.00 549.54L860.00 471.46Q860.00 470.00 868.28 470.00L1311.72 470.00Q1320.00 470.00 1320.00 471.46L1320.00 549.54Q1320.00 551.00 1311.72 551.00Z" id="intro-art-speed-well-intro-instrument-setup-diagnostic-directions" />
+    <clipPath id="intro-art-speed-well-intro-instrument-setup-diagnostic-directions-clip">
+      <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-directions" />
+    </clipPath>
+    <path d="M864.60 641.00L868.28 641.00Q860.00 641.00 860.00 639.54L860.00 561.46Q860.00 560.00 868.28 560.00L1311.72 560.00Q1320.00 560.00 1320.00 561.46L1320.00 639.54Q1320.00 641.00 1311.72 641.00Z" id="intro-art-speed-well-intro-instrument-setup-diagnostic-samples" />
+    <clipPath id="intro-art-speed-well-intro-instrument-setup-diagnostic-samples-clip">
+      <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-samples" />
+    </clipPath>
+    <path d="M864.35 731.00L867.83 731.00Q860.00 731.00 860.00 729.54L860.00 651.46Q860.00 650.00 868.28 650.00L1311.72 650.00Q1320.00 650.00 1320.00 650.87L1320.00 697.63Q1320.00 698.50 1319.94 698.59L1316.95 703.23Q1316.89 703.32 1316.82 703.43L1312.78 709.25Q1312.71 709.36 1312.63 709.47L1308.33 715.25Q1308.25 715.35 1308.16 715.46L1303.61 721.18Q1303.52 721.29 1303.43 721.40L1298.64 727.05Q1298.55 727.16 1298.49 727.23L1295.16 730.93Q1295.09 731.00 1287.26 731.00Z" id="intro-art-speed-well-intro-instrument-setup-diagnostic-slider" />
+    <clipPath id="intro-art-speed-well-intro-instrument-setup-diagnostic-slider-clip">
+      <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-slider" />
+    </clipPath>
+    <path d="M1270.22 741.00L1263.20 741.00Q1279.00 741.00 1279.00 741.11L1279.00 747.13Q1279.00 747.24 1278.95 747.28L1276.45 749.62Q1276.40 749.66 1276.29 749.76L1270.47 754.88Q1270.36 754.98 1270.25 755.07L1264.24 760.06Q1264.13 760.15 1264.02 760.24L1257.87 765.06Q1257.76 765.15 1257.64 765.24L1251.35 769.90Q1251.23 769.99 1251.11 770.07L1244.70 774.55Q1244.58 774.64 1244.46 774.72L1237.93 779.01Q1237.81 779.09 1237.68 779.17L1231.07 783.26Q1230.95 783.33 1230.82 783.41L1224.12 787.30Q1224.00 787.37 1223.87 787.44L1217.12 791.12Q1216.99 791.18 1216.86 791.25L1210.05 794.69Q1209.92 794.76 1209.80 794.82L1202.95 798.04Q1202.82 798.11 1202.69 798.16L1195.81 801.16Q1195.68 801.21 1195.56 801.26L1188.67 804.03Q1188.54 804.08 1188.41 804.13L1181.53 806.65Q1181.40 806.70 1181.28 806.74L1174.41 809.04Q1174.28 809.08 1174.22 809.10L1171.27 809.98Q1171.21 810.00 1159.29 810.00L520.71 810.00Q508.79 810.00 508.73 809.98L505.78 809.10Q505.72 809.08 505.59 809.04L498.72 806.74Q498.60 806.70 498.47 806.65L491.59 804.13Q491.46 804.08 491.33 804.03L484.44 801.26Q484.32 801.21 484.19 801.16L477.31 798.16Q477.18 798.11 477.05 798.04L470.20 794.82Q470.08 794.76 469.95 794.69L463.14 791.25Q463.01 791.18 462.88 791.12L456.13 787.44Q456.00 787.37 455.88 787.30L449.18 783.41Q449.05 783.33 448.93 783.26L442.32 779.17Q442.19 779.09 442.07 779.01L435.54 774.72Q435.42 774.64 435.30 774.55L428.89 770.07Q428.77 769.99 428.65 769.90L422.36 765.24Q422.24 765.15 422.13 765.06L415.98 760.24Q415.87 760.15 415.76 760.06L409.75 755.07Q409.64 754.98 409.53 754.88L403.71 749.76Q403.60 749.66 403.55 749.62L401.05 747.28Q401.00 747.24 401.00 747.13L401.00 741.11Q401.00 741.00 416.80 741.00Z" id="intro-art-speed-well-intro-instrument-status-strip" />
+    <clipPath id="intro-art-speed-well-intro-instrument-status-strip-clip">
+      <use href="#intro-art-speed-well-intro-instrument-status-strip" />
+    </clipPath>
+    <g id="intro-art-case">
+      <use href="#intro-art-gazemix-outline-target" fill="#050a0c" fill-opacity=".7" transform="translate(0 7)" filter="url(#intro-art-gazemix-outer-edge-feather)" pointer-events="none" />
+      <use fill="url(#intro-art-gazemix-target-body)" stroke="url(#intro-art-gazemix-target-edge)" stroke-width="1.6" class="mix-case" href="#intro-art-gazemix-outline-target" />
+      <g clip-path="url(#intro-art-gazemix-target-clip)" pointer-events="none" aria-hidden="true">
+        <use fill="url(#intro-art-gazemix-grain)" opacity=".06" class="mix-case-grain" href="#intro-art-gazemix-outline-target" />
+        <use fill="none" stroke="#cedbe4" stroke-opacity=".18" stroke-width="2.2" href="#intro-art-gazemix-outline-target" />
+        <use fill="none" stroke="#080e10" stroke-opacity=".78" stroke-width="8.5" href="#intro-art-gazemix-outline-display" />
+      </g>
+      <use href="#intro-art-gazemix-outline-display" fill="none" stroke="url(#intro-art-gazemix-display-seat)" stroke-width="5.0" class="mix-display-seat" pointer-events="none" aria-hidden="true" />
+    </g>
+    <g id="intro-art-glass">
+      <use href="#intro-art-gazemix-outline-display" fill="#2b373a" stroke="#070e10" stroke-width="5.2" />
+      <use href="#intro-art-gazemix-outline-display" fill="url(#intro-art-gazemix-face-sheen)" opacity=".6" />
+      <use href="#intro-art-gazemix-outline-display" fill="url(#intro-art-gazemix-grain)" opacity=".09" />
+    </g>
+    <g id="intro-art-intro-shared-shell">
+      <use href="#intro-art-case" />
+      <g data-intro-art-key="left">
+        <path d="M241.95 702.64L237.28 691.3L233.25 679.74L229.85 668L227.05 656.12L224.97 644.1L223.44 632L222.54 619.84L222.11 607.65L222 595.46L222 583.29L222 571.14L222 559L222 546.86L222 534.71L222 522.54L222.11 510.35L222.54 498.16L223.44 486L224.97 473.9L227.05 461.88L229.85 450L233.25 438.26L237.28 426.7L241.95 415.36L241.95 415.36Q252.93 393.36 262.56 396.08L328.99 414.82Q338.61 417.53 329.25 436.33L325.37 446.04L322.05 455.93L319.32 465.98L317.21 476.16L315.69 486.45L314.71 496.8L314.2 507.19L314.02 517.59L314 527.97L314 538.33L314 548.67L314 559L314 569.33L314 579.67L314 590.03L314.02 600.41L314.2 610.81L314.71 621.2L315.69 631.55L317.21 641.84L319.32 652.02L322.05 662.07L325.37 671.96L329.25 681.67L329.25 681.67Q338.61 700.47 328.99 703.18L262.56 721.92Q252.93 724.64 241.95 702.64Z" fill="#080d10" opacity=".75" transform="translate(0 3)" />
+        <path d="M241.95 702.64L237.28 691.3L233.25 679.74L229.85 668L227.05 656.12L224.97 644.1L223.44 632L222.54 619.84L222.11 607.65L222 595.46L222 583.29L222 571.14L222 559L222 546.86L222 534.71L222 522.54L222.11 510.35L222.54 498.16L223.44 486L224.97 473.9L227.05 461.88L229.85 450L233.25 438.26L237.28 426.7L241.95 415.36L241.95 415.36Q252.93 393.36 262.56 396.08L328.99 414.82Q338.61 417.53 329.25 436.33L325.37 446.04L322.05 455.93L319.32 465.98L317.21 476.16L315.69 486.45L314.71 496.8L314.2 507.19L314.02 517.59L314 527.97L314 538.33L314 548.67L314 559L314 569.33L314 579.67L314 590.03L314.02 600.41L314.2 610.81L314.71 621.2L315.69 631.55L317.21 641.84L319.32 652.02L322.05 662.07L325.37 671.96L329.25 681.67L329.25 681.67Q338.61 700.47 328.99 703.18L262.56 721.92Q252.93 724.64 241.95 702.64Z" fill="url(#intro-art-speed-key-face)" stroke="#617673" stroke-width="1.4" />
+        <path d="M242.38 696.05L238.24 685.15L234.64 674.08L231.63 662.85L229.24 651.49L227.39 640.03L226.16 628.48L225.39 616.9L225.06 605.3L225 593.7L225 582.12L225 570.55L225 559L225 547.45L225 535.88L225 524.3L225.06 512.7L225.39 501.1L226.16 489.52L227.39 477.97L229.24 466.51L231.63 455.15L234.64 443.92L238.24 432.85L242.38 421.95L242.38 421.95Q252.32 400.77 261.01 403.11L323.88 420.04Q332.57 422.38 324.19 440.71L320.75 450.15L317.82 459.73L315.47 469.46L313.65 479.3L312.36 489.21L311.54 499.18L311.13 509.18L311.01 519.18L311 529.16L311 539.12L311 549.06L311 559L311 568.94L311 578.88L311 588.84L311.01 598.82L311.13 608.82L311.54 618.82L312.36 628.79L313.65 638.7L315.47 648.54L317.82 658.27L320.75 667.85L324.19 677.29L324.19 677.29Q332.57 695.62 323.88 697.96L261.01 714.89Q252.32 717.23 242.38 696.05Z" fill="none" stroke="#7f9b94" stroke-width="1.3" stroke-opacity=".30" />
+      </g>
+      <g data-intro-art-key="right">
+        <path d="M1438.05 415.36L1442.72 426.7L1446.75 438.26L1450.15 450L1452.95 461.88L1455.03 473.9L1456.56 486L1457.46 498.16L1457.89 510.35L1458 522.54L1458 534.71L1458 546.86L1458 559L1458 571.14L1458 583.29L1458 595.46L1457.89 607.65L1457.46 619.84L1456.56 632L1455.03 644.1L1452.95 656.12L1450.15 668L1446.75 679.74L1442.72 691.3L1438.05 702.64L1438.05 702.64Q1427.07 724.64 1417.44 721.92L1351.01 703.18Q1341.39 700.47 1350.75 681.67L1354.63 671.96L1357.95 662.07L1360.68 652.02L1362.79 641.84L1364.31 631.55L1365.29 621.2L1365.8 610.81L1365.98 600.41L1366 590.03L1366 579.67L1366 569.33L1366 559L1366 548.67L1366 538.33L1366 527.97L1365.98 517.59L1365.8 507.19L1365.29 496.8L1364.31 486.45L1362.79 476.16L1360.68 465.98L1357.95 455.93L1354.63 446.04L1350.75 436.33L1350.75 436.33Q1341.39 417.53 1351.01 414.82L1417.44 396.08Q1427.07 393.36 1438.05 415.36Z" fill="#080d10" opacity=".75" transform="translate(0 3)" />
+        <path d="M1438.05 415.36L1442.72 426.7L1446.75 438.26L1450.15 450L1452.95 461.88L1455.03 473.9L1456.56 486L1457.46 498.16L1457.89 510.35L1458 522.54L1458 534.71L1458 546.86L1458 559L1458 571.14L1458 583.29L1458 595.46L1457.89 607.65L1457.46 619.84L1456.56 632L1455.03 644.1L1452.95 656.12L1450.15 668L1446.75 679.74L1442.72 691.3L1438.05 702.64L1438.05 702.64Q1427.07 724.64 1417.44 721.92L1351.01 703.18Q1341.39 700.47 1350.75 681.67L1354.63 671.96L1357.95 662.07L1360.68 652.02L1362.79 641.84L1364.31 631.55L1365.29 621.2L1365.8 610.81L1365.98 600.41L1366 590.03L1366 579.67L1366 569.33L1366 559L1366 548.67L1366 538.33L1366 527.97L1365.98 517.59L1365.8 507.19L1365.29 496.8L1364.31 486.45L1362.79 476.16L1360.68 465.98L1357.95 455.93L1354.63 446.04L1350.75 436.33L1350.75 436.33Q1341.39 417.53 1351.01 414.82L1417.44 396.08Q1427.07 393.36 1438.05 415.36Z" fill="url(#intro-art-speed-key-face)" stroke="#617673" stroke-width="1.4" />
+        <path d="M1437.62 421.95L1441.76 432.85L1445.36 443.92L1448.37 455.15L1450.76 466.51L1452.61 477.97L1453.84 489.52L1454.61 501.1L1454.94 512.7L1455 524.3L1455 535.88L1455 547.45L1455 559L1455 570.55L1455 582.12L1455 593.7L1454.94 605.3L1454.61 616.9L1453.84 628.48L1452.61 640.03L1450.76 651.49L1448.37 662.85L1445.36 674.08L1441.76 685.15L1437.62 696.05L1437.62 696.05Q1427.68 717.23 1418.99 714.89L1356.12 697.96Q1347.43 695.62 1355.81 677.29L1359.25 667.85L1362.18 658.27L1364.53 648.54L1366.35 638.7L1367.64 628.79L1368.46 618.82L1368.87 608.82L1368.99 598.82L1369 588.84L1369 578.88L1369 568.94L1369 559L1369 549.06L1369 539.12L1369 529.16L1368.99 519.18L1368.87 509.18L1368.46 499.18L1367.64 489.21L1366.35 479.3L1364.53 469.46L1362.18 459.73L1359.25 450.15L1355.81 440.71L1355.81 440.71Q1347.43 422.38 1356.12 420.04L1418.99 403.11Q1427.68 400.77 1437.62 421.95Z" fill="none" stroke="#7f9b94" stroke-width="1.3" stroke-opacity=".30" />
+      </g>
+      <use href="#intro-art-glass" />
+    </g>
+    <g id="intro-boot">
+      <use href="#intro-art-intro-shared-shell" />
+      <g clip-path="url(#intro-art-gazemix-screen-clip)">
+        <g data-intro-art-well="welcome-console">
+          <use href="#intro-art-speed-well-intro-welcome-console" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-welcome-console" fill="#2d3239" />
+          <use href="#intro-art-speed-well-intro-welcome-console" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-welcome-console-clip)">
+            <use href="#intro-art-speed-well-intro-welcome-console" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+          </g>
+        </g>
+        <g data-intro-art-well="welcome-system">
+          <use href="#intro-art-speed-well-intro-welcome-system" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-welcome-system" fill="#323840" />
+          <use href="#intro-art-speed-well-intro-welcome-system" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-welcome-system-clip)">
+            <use href="#intro-art-speed-well-intro-welcome-system" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+            <path d="M569 628v38" stroke="#536e67" stroke-opacity=".58" />
+          </g>
+        </g>
+        <g data-intro-art-well="welcome-device">
+          <use href="#intro-art-speed-well-intro-welcome-device" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-welcome-device" fill="#2d3239" />
+          <use href="#intro-art-speed-well-intro-welcome-device" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-welcome-device-clip)">
+            <use href="#intro-art-speed-well-intro-welcome-device" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+            <path d="M1058 628v38" stroke="#536e67" stroke-opacity=".58" />
+          </g>
+        </g>
+        <g data-intro-art-well="welcome-actions">
+          <use href="#intro-art-speed-well-intro-welcome-actions" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-welcome-actions" fill="#2d3239" />
+          <use href="#intro-art-speed-well-intro-welcome-actions" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-welcome-actions-clip)">
+            <use href="#intro-art-speed-well-intro-welcome-actions" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+          </g>
+        </g>
+      </g>
+    </g>
+    <g id="intro-setup">
+      <use href="#intro-art-intro-shared-shell" />
+      <path d="M723.14 213L733.51 213L743.71 213L753.75 213L763.67 213L773.46 213L783.15 213L792.75 213L802.29 213L811.76 213L821.2 213L830.61 213L840 213L849.39 213L858.8 213L868.24 213L877.71 213L887.25 213L896.85 213L906.54 213L916.33 213L926.25 213L936.29 213L946.49 213L956.86 213L956.86 213Q978.2 213 974.86 221.36L955.17 270.64Q951.84 279 934.57 279L926.18 279L917.92 279L909.79 279L901.77 279L893.85 279L886.01 279L878.24 279L870.52 279L862.85 279L855.21 279L847.6 279L840 279L832.4 279L824.79 279L817.15 279L809.48 279L801.76 279L793.99 279L786.15 279L778.23 279L770.21 279L762.08 279L753.82 279L745.43 279L745.43 279Q728.16 279 724.83 270.64L705.14 221.36Q701.8 213 723.14 213Z" fill="#4d718b" stroke="#738783" stroke-width="1.3" stroke-opacity=".64" />
+      <g clip-path="url(#intro-art-gazemix-screen-clip)">
+        <g data-intro-art-well="readiness">
+          <use href="#intro-art-speed-well-intro-instrument-readiness" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-instrument-readiness" fill="#2d3239" />
+          <use href="#intro-art-speed-well-intro-instrument-readiness" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-instrument-readiness-clip)">
+            <use href="#intro-art-speed-well-intro-instrument-readiness" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+            <path d="M841 318v39" stroke="#536e67" stroke-opacity=".58" />
+          </g>
+        </g>
+        <g data-intro-art-well="camera-monitor">
+          <use href="#intro-art-speed-well-intro-instrument-camera-monitor" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-instrument-camera-monitor" fill="#323840" />
+          <use href="#intro-art-speed-well-intro-instrument-camera-monitor" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-instrument-camera-monitor-clip)">
+            <use href="#intro-art-speed-well-intro-instrument-camera-monitor" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+            <path d="M384 425H825" stroke="#304b60" stroke-width="1" />
+            <path d="M384 686H825" stroke="#304b60" stroke-width="1" />
+          </g>
+        </g>
+        <g data-intro-art-well="setup-diagnostic-rest">
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-rest" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-rest" fill="#2d3239" />
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-rest" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-instrument-setup-diagnostic-rest-clip)">
+            <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-rest" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+          </g>
+        </g>
+        <g data-intro-art-well="setup-diagnostic-directions">
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-directions" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-directions" fill="#2d3239" />
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-directions" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-instrument-setup-diagnostic-directions-clip)">
+            <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-directions" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+          </g>
+        </g>
+        <g data-intro-art-well="setup-diagnostic-samples">
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-samples" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-samples" fill="#2d3239" />
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-samples" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-instrument-setup-diagnostic-samples-clip)">
+            <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-samples" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+          </g>
+        </g>
+        <g data-intro-art-well="setup-diagnostic-slider">
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-slider" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-slider" fill="#2d3239" />
+          <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-slider" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-instrument-setup-diagnostic-slider-clip)">
+            <use href="#intro-art-speed-well-intro-instrument-setup-diagnostic-slider" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+          </g>
+        </g>
+        <g id="intro-art-action-strip" data-intro-art-well="status-strip">
+          <use href="#intro-art-speed-well-intro-instrument-status-strip" fill="none" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+          <use href="#intro-art-speed-well-intro-instrument-status-strip" fill="#2d3239" />
+          <use href="#intro-art-speed-well-intro-instrument-status-strip" fill="url(#intro-art-gazemix-lcd-matrix)" />
+          <g clip-path="url(#intro-art-speed-well-intro-instrument-status-strip-clip)">
+            <use href="#intro-art-speed-well-intro-instrument-status-strip" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+          </g>
+        </g>
+      </g>
+    </g>
+    <g id="intro-art-settings-column">
+      <use href="#intro-art-speed-well-intro-instrument-camera-monitor" fill="#2d3239" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+      <use href="#intro-art-speed-well-intro-instrument-camera-monitor" fill="url(#intro-art-gazemix-lcd-matrix)" />
+      <g clip-path="url(#intro-art-speed-well-intro-instrument-camera-monitor-clip)">
+        <use href="#intro-art-speed-well-intro-instrument-camera-monitor" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+      </g>
+    </g>
+    <g id="intro-settings">
+      <use href="#intro-art-case" />
+      <use href="#intro-art-glass" />
+      <path d="M685 220Q673 220 677 230L690 265Q693 274 707 274H973Q987 274 990 265L1003 230Q1007 220 995 220Z" fill="url(#intro-art-gazemix-target-edge)" stroke="#637988" stroke-width="1.4" />
+      <path d="M693 224H987M820 269H860" stroke="#f3f7fa" stroke-opacity=".67" stroke-linecap="round" />
+      <g clip-path="url(#intro-art-gazemix-screen-clip)">
+        <use href="#intro-art-speed-well-intro-instrument-readiness" fill="#2d3239" stroke="url(#intro-art-gazemix-cut-slope)" stroke-width="3.4" />
+        <use href="#intro-art-speed-well-intro-instrument-readiness" fill="url(#intro-art-gazemix-lcd-matrix)" />
+        <g clip-path="url(#intro-art-speed-well-intro-instrument-readiness-clip)">
+          <use href="#intro-art-speed-well-intro-instrument-readiness" fill="none" stroke="url(#intro-art-gazemix-glass-edge)" stroke-width="5" filter="url(#intro-art-gazemix-contact-soften)" />
+        </g>
+        <use href="#intro-art-settings-column" transform="translate(11.6 0) scale(.9675 1)" />
+        <use href="#intro-art-settings-column" transform="translate(1668.4 0) scale(-.9675 1)" />
+        <use href="#intro-art-action-strip" />
+      </g>
+    </g>
+  </defs>
+</svg>

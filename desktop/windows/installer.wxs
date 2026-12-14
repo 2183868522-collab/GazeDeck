@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="GazeDeck" Manufacturer="GazeDeck" Language="1033"
+           Version="$(var.ProductVersion)" UpgradeCode="83658223-094B-4ABD-BF72-46E86BC6B42B">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="A newer version of GazeDeck is already installed."/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="mszip"/>
+    <Property Id="WINDOWSCURRENTBUILD"><RegistrySearch Id="CurrentWindowsBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Win64="yes"/></Property>
+    <Condition Message="GazeDeck requires 64-bit Windows 10 or later.">Installed OR (VersionNT64 AND WINDOWSCURRENTBUILD &gt;= 10240)</Condition>
+    <Property Id="ARPPRODUCTICON" Value="GazeDeckIcon"/>
+    <Icon Id="GazeDeckIcon" SourceFile="$(var.Stage)\resources\gazedeck.ico"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder"><Directory Id="ProgramsDir" Name="Programs"><Directory Id="INSTALLFOLDER" Name="GazeDeck"/></Directory></Directory>
+      <Directory Id="ProgramMenuFolder"/>
+    </Directory>
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="StartMenuEntry" Guid="1D65957E-F40F-4484-AFCB-D9830F069B49" Win64="yes">
+        <Shortcut Id="LaunchGazeDeck" Name="GazeDeck" Target="[INSTALLFOLDER]GazeDeck.exe" WorkingDirectory="INSTALLFOLDER" Icon="GazeDeckIcon"/>
+        <RegistryValue Root="HKCU" Key="Software\GazeDeck\DesktopInstaller" Name="StartMenuEntry" Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </DirectoryRef>
+    <Feature Id="Application" Title="GazeDeck" Level="1">
+      <ComponentGroupRef Id="ApplicationFiles"/><ComponentRef Id="StartMenuEntry"/>
+    </Feature>
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER"/>
+    <UI>
+      <UIRef Id="WixUI_InstallDir"/>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="10">NOT Installed</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="10">1</Publish>
+    </UI>
+  </Product>
+</Wix>

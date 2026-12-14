@@ -1,3 +1,5 @@
+import { instrumentEnvelope } from './gazemix-waveforms.js';
+
 // Read-only source envelopes. Marker updates never replace the static SVG paths.
 const WIDTH=1000, HEIGHT=88, TOP=22, BOTTOM=66, CENTER=(TOP+BOTTOM)/2;
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
@@ -33,10 +35,16 @@ function validClip(clip){
     &&Number.isSafeInteger(clip.start)&&Number.isSafeInteger(clip.length)&&clip.length>=0
     &&Number.isSafeInteger(clip.start+clip.length)&&typeof clip.muted==='boolean';
 }
-function marker(position,length,kind,color,label,verified=true){
-  const visible=verified&&finite(position)&&position>=0&&position<=length;
+function sourceMarker(position,length,verified,color){
+  const visible=verified===true&&finite(position)&&position>=0&&position<=length;
   const at=visible?x(position,length):0;
-  return`<g data-waveform-marker="${kind}"${visible?'':' visibility="hidden"'} transform="translate(${at} 0)" style="pointer-events:none"><title>${label}</title><line x1="0" x2="0" y1="17" y2="${BOTTOM+1}" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/><path d="M -5 15 L 5 15 L 0 21 Z" fill="${color}"/></g>`;
+  return`<g data-waveform-marker="source"${visible?'':' visibility="hidden"'} transform="translate(${at} 0)" style="pointer-events:none"><title>独立素材位置</title><line x1="0" x2="0" y1="17" y2="${BOTTOM+1}" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/><path d="M -5 15 L 5 15 L 0 21 Z" fill="${color}"/></g>`;
+}
+
+function setPositionLabel(element, value) {
+  if (!element || element.dataset.positionLabel === value) return;
+  element.dataset.positionLabel = value;
+  element.textContent = value;
 }
 
 /**
@@ -44,8 +52,9 @@ function marker(position,length,kind,color,label,verified=true){
  * Gaps are null; [0,0] is real digital silence. All amplitudes are pre-processing.
  * Independent sourcePositionSamples must be verified against the current rate read.
  */
-export function waveformMarkup(track,{deck='A',sampleRate,lengthSamples,positionSamples=null,sourcePositionSamples=null,sourcePositionVerified=false}={}){
-  const safeDeck=deck==='B'?'B':'A',color=safeDeck==='B'?'#9d62bf':'#239d90';
+export function waveformMarkup(track,{deck='A',sampleRate,lengthSamples,sourcePositionSamples=null,sourcePositionVerified=false,instrument=false}={}){
+  const safeDeck=deck==='B'?'B':'A';
+  const color=`var(--deck-lane-color,${safeDeck==='B'?'#e9dafb':'#a8cbe3'})`;
   const trackId=Number.isSafeInteger(track?.track)&&track.track>0?track.track:null;
   const ready=track?.available===true&&trackId!==null&&positiveInteger(sampleRate)&&positiveInteger(lengthSamples)&&validPeaks(track.peaks);
   const base=`class="sc-waveform" data-waveform-track="${trackId??''}" data-waveform-length="${positiveInteger(lengthSamples)?lengthSamples:0}" data-waveform-sample-rate="${positiveInteger(sampleRate)?sampleRate:0}" data-waveform-deck="${safeDeck}"`;
@@ -72,38 +81,37 @@ export function waveformMarkup(track,{deck='A',sampleRate,lengthSamples,position
   const amplitudeClipped=track.peaks.some(peak=>peak!==null&&(peak[0]<-1||peak[1]>1));
   const ticks=[0,.25,.5,.75,1].map(fraction=>{
     const at=number(fraction*WIDTH),anchor=fraction===0?'start':fraction===1?'end':'middle';
-    return`<line x1="${at}" x2="${at}" y1="18" y2="68" stroke="#8e9baa" stroke-opacity=".18" vector-effect="non-scaling-stroke"/><text x="${at}" y="82" text-anchor="${anchor}" fill="#667384" font-size="10">${clock(duration*fraction)}</text>`;
+    return`<line x1="${at}" x2="${at}" y1="18" y2="68" stroke="#8e9baa" stroke-opacity=".18" vector-effect="non-scaling-stroke"/>${instrument?'':`<text x="${at}" y="82" text-anchor="${anchor}" fill="#667384" font-size="10">${clock(duration*fraction)}</text>`}`;
   }).join('');
   const clipNames=clips.length?clips.map(clip=>`${clip.name||'未命名片段'}${clip.muted?'（静音）':''}`).join(' · '):'没有音频片段';
   return`<div ${base}><div class="sc-waveform-summary" style="display:flex;gap:8px;align-items:baseline;font-size:10px;text-align:left;min-width:0"><strong title="${escape(clipNames)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1">${escape(clipNames)}</strong><span style="white-space:nowrap;color:#667384">素材包络</span></div>
-    <svg class="sc-waveform-svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none" role="img" aria-label="Deck ${safeDeck} 原始素材包络，工程时间轴 ${escape(clock(duration))}" style="display:block;width:100%;height:70px;overflow:hidden;background:#f6f9fc;border-radius:4px">
+    <svg class="sc-waveform-svg" viewBox="0 0 ${WIDTH} ${instrument?70:HEIGHT}" preserveAspectRatio="none" role="img" aria-label="Deck ${safeDeck} 原始素材包络，工程时间轴 ${escape(clock(duration))}" style="display:block;width:100%;height:70px;overflow:hidden;background:#f6f9fc;border-radius:4px">
       <title>原始素材包络：前推子、前片段增益、前淡入淡出、前 EQ 与效果器；不表示实际输出响度${amplitudeClipped?'；超出 ±1 的峰值仅在图形边缘裁切，未重新归一化':''}</title>
       ${clipRegions}${ticks}<line x1="0" x2="${WIDTH}" y1="${CENTER}" y2="${CENTER}" stroke="${color}" stroke-opacity=".25" vector-effect="non-scaling-stroke"/>
-      <path data-waveform-envelope="" d="${path}" fill="none" stroke="${color}" stroke-width="1" vector-effect="non-scaling-stroke"/>
-      ${marker(positionSamples,lengthSamples,'project','#d97d24','工程播放头')}${marker(sourcePositionSamples,lengthSamples,'source','#2076bf','独立素材位置',sourcePositionVerified===true)}
-    </svg><div class="sc-waveform-position" style="font-size:10px;text-align:left;color:#667384"><span data-waveform-project-time></span><span data-waveform-source-time></span></div></div>`;
+      ${instrument ? instrumentEnvelope(track.peaks,{width:WIDTH,top:TOP,bottom:BOTTOM}) : `<path data-waveform-envelope="" d="${path}" fill="none" stroke="${color}" stroke-width="1" vector-effect="non-scaling-stroke"/>`}
+      ${sourceMarker(sourcePositionSamples,lengthSamples,sourcePositionVerified,color)}
+    </svg><div class="sc-waveform-position" style="font-size:10px;text-align:left;color:#667384" data-waveform-source-time></div></div>`;
 }
 
 /**
  * `trackPositions` is [{track,sourcePositionSamples,sourcePositionVerified}].
  * Only current, explicitly verified independent source positions may be displayed.
  */
-export function updateWaveformMarkers(root,{positionSamples=null,lengthSamples,trackPositions=[]}={}){
+export function updateWaveformMarkers(root,{lengthSamples,trackPositions=[]}={}){
   const tracks=Array.isArray(trackPositions)?trackPositions:[];
   for(const host of root.querySelectorAll('[data-waveform-track]')){
     const ownLength=Number(host.dataset.waveformLength),sampleRate=Number(host.dataset.waveformSampleRate),track=Number(host.dataset.waveformTrack);
     const current=positiveInteger(ownLength)&&ownLength===lengthSamples&&positiveInteger(sampleRate);
     const rows=tracks.filter(row=>row?.track===track),row=rows.length===1?rows[0]:null;
-    const projectVisible=current&&finite(positionSamples)&&positionSamples>=0&&positionSamples<=ownLength;
     const source=row?.sourcePositionSamples,sourceVisible=current&&row?.sourcePositionVerified===true&&finite(source)&&source>=0&&source<=ownLength;
-    for(const [kind,position,visible]of[['project',positionSamples,projectVisible],['source',source,sourceVisible]]){
-      const element=host.querySelector(`[data-waveform-marker="${kind}"]`);
-      if(!element)continue;
-      element.setAttribute('visibility',visible?'visible':'hidden');
-      if(visible)element.setAttribute('transform',`translate(${x(position,ownLength)} 0)`);
+    const element=host.querySelector('[data-waveform-marker="source"]');
+    if(!element)continue;
+    const visibility = sourceVisible ? 'visible' : 'hidden';
+    if (element.getAttribute('visibility') !== visibility) element.setAttribute('visibility', visibility);
+    if (sourceVisible) {
+      const transform = `translate(${x(source,ownLength)} 0)`;
+      if (element.getAttribute('transform') !== transform) element.setAttribute('transform', transform);
     }
-    const projectText=host.querySelector('[data-waveform-project-time]'),sourceText=host.querySelector('[data-waveform-source-time]');
-    if(projectText)projectText.textContent=projectVisible?`工程 ${clock(positionSamples/sampleRate)}`:'工程位置待回读';
-    if(sourceText)sourceText.textContent=sourceVisible?` · 独立素材 ${clock(source/sampleRate)}`:'';
+    setPositionLabel(host.querySelector('[data-waveform-source-time]'), sourceVisible ? `独立素材 ${clock(source/sampleRate)}` : '');
   }
 }

@@ -14,10 +14,11 @@ import { mountSoundCraftLinkedVolume } from './soundcraft-linked-volume.js';
 import { mountSoundCraftLinkedEq } from './soundcraft-linked-eq.js';
 import { SoundCraftWaveformsClient } from './soundcraft-waveforms-client.js';
 import { SoundCraftDeckPlaybackClient } from './soundcraft-deck-playback-client.js';
-import { mountSoundCraftSongPicker, SoundCraftSongLibrary, mergeSongCandidates, songNameKey } from './soundcraft-songs.js';
+import { mountSoundCraftSongPicker, SoundCraftSongLibrary, mergeSongCandidates, songNameKey,
+  songReference, saveSongReference } from './soundcraft-songs.js';
 
 const escape = text => String(text ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const page = 'SoundCraft 连接测试';
+const page = 'SoundCraft 连接诊断';
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 // A small real-engine test surface, independent of the still-evolving DJ page flow.
@@ -29,6 +30,7 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
   let initialized = false, publishedSession = '';
   let tempoReference = null;
   let refreshWork = null, waveformWork = null;
+  let dialogWaiter = null;
   let checkingConnection = false, recoveryRevision = 0, connectionIssue = '';
   const rates = rateClient || new SoundCraftRateClient(client);
   const fx = effectsClient || new SoundCraftEffectsClient(client);
@@ -39,14 +41,16 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
   const songs = songLibrary || new SoundCraftSongLibrary(client.fetchImpl);
   const effectNames = {reverb:'混响',delay:'延迟',chorus:'合唱'};
   const q = id => root.querySelector(`#${id}`);
+  const desktop = globalThis.gazeDeckDesktop;
   root.innerHTML = `
-    <div class="sc-title"><div><span class="eyebrow">独立连接测试</span><h2>SoundCraft 真实控制</h2></div><button id="scClose">返回进阶界面</button></div>
+    <div class="sc-title"><div><span class="eyebrow">连接诊断</span><h2>SoundCraft 真实控制</h2></div><button id="scClose">返回眼动控制面板</button></div>
     <p class="hint">支持工程播放／暂停、指定轨道音量与三段 EQ，以及眼动音量与相对快进／快退弹窗。播放／暂停与定位作用于整个 SoundCraft 工程，A/B 共用播放头。本区真实控制与网页演示分开。</p>
     <div class="row"><button id="scConnect" class="primary">连接／重新连接</button><button id="scRefresh">刷新状态</button><strong id="scConnection" role="status"></strong></div>
     <div id="scProject" class="sc-project"></div>
-    <div class="sc-formal"><h3>进阶页真实控制</h3><p class="hint">将 Deck A、Deck B 绑定到两条不同的真实音轨。进阶页选择 A 或 B 可独立播放／暂停和实时快进／快退。选择 AB 可控制工程播放与定位。</p>
+    ${desktop ? '<div class="row"><strong>下次启动的工程</strong><span id="scDesktopProject" data-i18n-skip></span><button id="scChooseProject">选择工程…</button><button id="scUseDemo">使用双轨示例</button></div><p class="muted">已有控制会话时继续使用当前工程。关闭 SoundCraft 后，下次连接将打开所选工程。</p>' : ''}
+    <div class="sc-formal"><h3>A/B 音轨绑定</h3><p class="hint">将 Deck A、Deck B 绑定到两条不同的真实音轨。在面板中选择 A 或 B 可独立播放／暂停和实时快进／快退。选择 AB 可控制工程播放与定位。</p>
     <div class="row"><label>Deck A <select id="scBindA" aria-label="Deck A 对应的真实轨道"></select></label><label>Deck B <select id="scBindB" aria-label="Deck B 对应的真实轨道"></select></label></div>
-    <div class="row"><button id="scEnableFormal" class="primary">启用进阶页真实控制</button><button id="scDemoMode">返回网页演示模式</button><strong id="scFormalState" role="status"></strong></div></div>
+    <div class="row"><button id="scEnableFormal" class="primary">启用真实控制</button><button id="scDemoMode">返回演示模式</button><strong id="scFormalState" role="status"></strong></div></div>
     <div class="row"><label>音量目标轨道 <select id="scTrack" aria-label="SoundCraft 音量目标轨道"></select></label><span id="scActualVolume"></span></div>
     <div class="row sc-actions"><button id="scPlay">播放整个工程</button><button id="scPause">暂停整个工程</button><button id="scVolumeDown">所选轨道 −1 dB</button><button id="scVolumeUp">所选轨道 +1 dB</button><button id="scUndo">撤回上一次参数修改</button></div>
     <button id="scOpenLiveVolume" class="primary">打开连续眼动音量滑块</button>
@@ -146,7 +150,10 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
         if(history.length>20)history.shift();
       }
       lastPoll=performance.now();render();
-      if(!visible){if(opened)q('scOpenRate').focus?.();else onVolumeClose?.('rate');}
+      if (!visible) {
+        if (opened) q('scOpenRate').focus?.();
+        else onVolumeClose?.(s?.reset ? 'rate-reset' : s?.confirmation ? 'rate-match' : 'rate');
+      }
     },
   });
   function rememberEffect(result) {
@@ -169,7 +176,8 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
     onError:()=>{disarm();render();},
     onState:(visible,s)=>{
       if(!visible&&s?.committed&&s.result?.receipt) {
-        history.push({type:'tone',projectKey:s.result.projectKey,receipt:s.result.receipt,expected:s.result});
+        history.push({type:'tone',projectKey:s.result.projectKey,receipt:s.result.receipt,expected:s.result,
+          presetId:s.presetOperation?.presetId??null,scope:s.presetOperation?.scope});
         if(history.length>20)history.shift();
         fx.snapshot=null;
       }
@@ -214,7 +222,8 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
       busy:pending || !!client.busy || adjusting(),
       rateSnapshot:rates.snapshot,
       effectsSnapshot:fx.snapshot,
-      toneSnapshot:tones.snapshot, presetSummary:presetsPopup.summary(),
+      eqDraft:formalEnabled && !opened ? linkedEq.getDraft() ?? eq.getDraft() : null,
+      toneSnapshot:tones.snapshot, presetSummary:presetsPopup.summary(), presetPhase:presetsPopup.phase(),
       levelsSnapshot:levels.snapshot,
       waveformsSnapshot:waveforms.snapshot,
       deckPlaybackSnapshot:deckPlayback.snapshot,
@@ -225,6 +234,7 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
   }
   function notifySession() {
     if (!initialized) return;
+    if (dialogWaiter && !pending && !client.busy && !refreshWork) dialogWaiter(true);
     const session = getSession(), signature = JSON.stringify(session);
     if (signature !== publishedSession) { publishedSession = signature; onSessionChange?.(session); }
   }
@@ -235,6 +245,29 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
   }
   function formalReady() {
     return formalEnabled && client.connected && client.snapshot?.projectKey === boundProjectKey && validBindings();
+  }
+  function acceptsDialog() {
+    return formalReady() && !opened && !checkingConnection && !adjusting() && !client.volumeStreaming;
+  }
+  // Only opening a draft can wait for an acknowledgement. Audio writes stay explicit.
+  async function openDialogAfterReceipt(open, stillCurrent, onTimeout) {
+    if (!acceptsDialog()) return;
+    const ticket = generation, epoch = client.snapshot.playbackRateEpoch, revision = recoveryRevision;
+    if (pending || client.busy || refreshWork) {
+      dialogWaiter?.(false);
+      let finish;
+      const ready = await new Promise(resolve => {
+        const timer = setTimeout(() => finish('timeout'), 2000);
+        finish = value => { clearTimeout(timer); resolve(value); };
+        dialogWaiter = finish;
+      });
+      if (dialogWaiter !== finish) return;
+      dialogWaiter = null;
+      if (!ready || ticket !== generation || revision !== recoveryRevision || !stillCurrent()
+        || !acceptsDialog() || client.snapshot.playbackRateEpoch !== epoch) return;
+      if (ready === 'timeout' || pending || client.busy || refreshWork) { onTimeout(); return; }
+    }
+    return open();
   }
   function hasSession() { return formalEnabled || opened || adjusting(); }
   function eyeReady(needsSlider = false) {
@@ -260,11 +293,11 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
     q('scBindB').disabled = !connected || busy || formalEnabled;
     q('scEnableFormal').disabled = !connected || busy || !validBindings();
     q('scDemoMode').disabled = busy;
-    q('scFormalState').textContent = formalEnabled ? '进阶页已启用真实控制' : '进阶页真实控制未启用';
+    q('scFormalState').textContent = formalEnabled ? '面板已启用真实控制' : '面板尚未启用真实控制';
     q('scConnection').textContent = checkingConnection ? '正在重新确认连接…'
       : connected ? (busy ? '已连接 · 正在处理…' : '已连接') : '未连接';
     q('scProject').innerHTML = snapshot
-      ? `<strong>工程：${escape(snapshot.projectName)}</strong><span>${snapshot.playing ? '▶ 播放中' : 'Ⅱ 已暂停'} · ${clock(snapshot.positionSeconds)} · ${escape(snapshot.audioDevice || '音频设备待读取')}</span>${!connected ? '<span class="muted">连接已失效，以上是上次读数；请重新连接。</span>' : ''}`
+      ? `<strong>工程：${escape(snapshot.projectName)}</strong><span>${snapshot.playing ? '▶ 播放中' : 'Ⅱ 已暂停'} · 工程播放头 ${clock(snapshot.positionSeconds)} · ${escape(snapshot.audioDevice || '音频设备待读取')}</span>${!connected ? '<span class="muted">连接已失效，以上是上次读数；请重新连接。</span>' : ''}`
       : '<span class="muted">尚未读取真实工程。</span>';
     const track = target(), volumeDb = track?.volumeDb;
     q('scActualVolume').textContent = track ? `实际音量：${Number.isFinite(volumeDb) ? volumeDb.toFixed(1) : '—'} dB` : '';
@@ -313,10 +346,56 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
     }
     notifySession();
   }
-  function report(gesture, message, executed, source, note = '') {
+  function report(gesture, message, executed, source, note = '', extra = {}) {
     status = note + message;
-    onResult?.(gesture, { executed, message: status, from: page, to: page }, source);
+    onResult?.(gesture, { executed, message: status, from: page, to: page, ...extra }, source);
     render();
+  }
+  async function confirmPlayback(ticket, targetIds, firstRead) {
+    if (ticket !== generation) return;
+    const snapshot = client.snapshot;
+    if (!snapshot.audioReady) throw new Error('播放未确认，SoundCraft 音频设备未就绪。');
+    const targets = snapshot.tracks.filter(track => track.kind === 'audio' && !track.inactive && !track.muted
+      && (!targetIds || targetIds.includes(track.id)) && track.playbackRanges.length);
+    if (!targets.length) throw new Error('播放未确认，请检查目标轨道是否静音或缺少可用素材。');
+
+    // Only poll after the command. A seek, cue or loop wrap can move a cursor
+    // backwards, so wait for a subsequent forward step in actual clip bounds.
+    let previous = firstRead?.projectKey === snapshot.projectKey && firstRead.epoch === snapshot.playbackRateEpoch
+      ? firstRead : null;
+    // A fast command can finish within one audio buffer. Check again near
+    // the next buffer boundary, preserving the slow-device confirmation window.
+    let advancedSilently = false;
+    for (const delay of [0, 12, 30, 78, 180]) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      if (ticket !== generation) return;
+      const current = await deckPlayback.read();
+      if (ticket !== generation) return;
+      if (!current) continue;
+      if (current.projectKey !== snapshot.projectKey || current.epoch !== snapshot.playbackRateEpoch) {
+        throw new Error('播放未确认，SoundCraft 工程已变化，请重新连接。');
+      }
+      if (current.playing && previous?.playing && targets.some(track => {
+        const before = previous.tracks.find(row => row.track === track.id);
+        const after = current.tracks.find(row => row.track === track.id);
+        return before?.paused === false && after?.paused === false
+          && Number.isFinite(before.position) && Number.isFinite(after.position) && after.position > before.position
+          && track.playbackRanges.some(range => after.position >= range.start && after.position < range.end);
+      })) {
+        // A moving timeline can be completely silent. Use the change in the
+        // post-mix buffer counter, never a peak left over from earlier audio.
+        if (Number.isSafeInteger(previous.outputBlocks) && Number.isSafeInteger(current.outputBlocks)
+            && current.outputBlocks <= previous.outputBlocks) {
+          advancedSilently = true;
+          previous = current;
+          continue;
+        }
+        return;
+      }
+      previous = current;
+    }
+    if (advancedSilently) return '进度已前进，暂未检测到主输出信号。请检查静音、独奏和音频输出。';
+    throw new Error('播放未确认，目标音轨未在素材范围内前进。请核对播放位置和循环范围。');
   }
   async function undoLast(ticket, refresh = true) {
     const last = history.at(-1);
@@ -393,8 +472,10 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
     try {
       let message;
       if (action === 'play' || action === 'pause') {
-        await client[action]();
-        message = action === 'play' ? 'SoundCraft 工程已播放（全部轨道共用播放头）' : 'SoundCraft 工程已暂停';
+        const current = await client[action]();
+        const frame = deckPlayback.useFrame?.(current);
+        message = action === 'play' ? (await confirmPlayback(ticket, null, frame)
+          || 'SoundCraft 工程已播放（全部轨道共用播放头）') : 'SoundCraft 工程已暂停';
       } else if (action === 'undo') {
         message = await undoLast(ticket);
       } else {
@@ -529,7 +610,7 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
       }
       const choice = eqTarget(client.snapshot, trackId);
       if (!choice.supported) throw new Error(choice.reason);
-      eq.open(trackId, band);
+      eq.open(trackId, band, formal ? deck : null);
       report(gesture, `已打开${formal ? ` Deck ${deck}` : ''} 的 ${band.toUpperCase()} EQ 草稿；下看提交后作用于真实音频`, true, source, note);
     } catch (error) {
       if (ticket === generation) { if (!client.connected) disarm(); report(gesture, error.message, false, source, note); }
@@ -585,7 +666,7 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
         report(gesture,`${effectNames[effect]}已${enabled?'开启':'关闭'}${ids.length===2?'（AB 同时应用）':''}；其他效果器、EQ、倍率、循环与播放时间保持`,true,source,note);
       } else {
         if (targets.some(item=>item.insert===null)) throw new Error('请先开启所选轨道的效果器，再调节强度；尚未添加的效果器不会保存强度草稿');
-        fxPopup.open(ids,effect);
+        fxPopup.open(ids,effect,formal ? deck : null);
         report(gesture,`已打开${effectNames[effect]}强度草稿；下看应用，关闭的效果器不会自动开启`,true,source,note);
       }
     } catch(error) {
@@ -598,11 +679,38 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
     try {const result=await fx.read();if(ticket!==generation)throw new Error('控制页面已切换');return result;}
     finally {if(ticket===generation){pending=false;lastPoll=performance.now();render();}}
   }
+  async function readTones() {
+    if (!formalReady() || pending || client.busy || adjusting() || client.volumeStreaming) {
+      throw new Error('请先启用真实控制并结束当前参数弹窗，再读取音色');
+    }
+    const ticket=generation, projectKey=client.snapshot.projectKey, epoch=client.snapshot.playbackRateEpoch;
+    const binding={A:bindings.A,B:bindings.B};
+    pending=true;render();
+    try {
+      const snapshot=await tones.read();
+      if (ticket!==generation || !formalReady() || snapshot.projectKey!==projectKey || snapshot.epoch!==epoch
+          || client.snapshot?.projectKey!==projectKey || client.snapshot?.playbackRateEpoch!==epoch
+          || binding.A!==bindings.A || binding.B!==bindings.B) {
+        throw new Error('工程、连接或音轨绑定已变化，请重新读取音色');
+      }
+      return snapshot;
+    } finally {
+      if(ticket===generation){pending=false;lastPoll=performance.now();render();}
+    }
+  }
+  async function desktopProject(action) {
+    try {
+      const picked = await desktop[action]();
+      if (picked) q('scDesktopProject').textContent = picked.path.split(/[\\/]/).pop();
+    } catch (error) { status = error.message; render(); }
+  }
   async function connect() {
     if (!opened || pending || client.busy) return;
     const ticket = generation;
     disarm(); connectionIssue = ''; eyes = false; history = []; tempoReference = null; rates.snapshot = null; fx.snapshot = null; pending = true; status = '正在连接并读取 SoundCraft…'; render();
     try {
+      if (desktop) await desktop.ensureSoundCraft();
+      if (ticket !== generation) return;
       await client.connect();
       connectionIssue = '';
       if (ticket === generation) rememberTempo();
@@ -613,8 +721,21 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
       if (ticket === generation) { pending = false; lastPoll = performance.now(); render(); }
     }
   }
+  function playbackPollInterval() {
+    const playback = deckPlayback.snapshot, snapshot = client.snapshot;
+    if (formalEnabled && playback?.playing && snapshot?.sampleRate > 0) {
+      // A short deck can park before the project stops. Check the callback
+      // more often near either endpoint, never infer a stop from wall time.
+      for (const row of playback.tracks) {
+        if (row.paused || !Number.isFinite(row.position)) continue;
+        const end = snapshot.tracks.find(track => track.id === row.track)?.seekEndSeconds;
+        if (end > 0 && end - row.position / snapshot.sampleRate <= 2.5) return 250;
+      }
+    }
+    return 1500;
+  }
   function refresh() {
-    if (!hasSession() || !client.connected || pending || client.busy || refreshWork || waveformWork || adjusting() || client.volumeStreaming) return;
+    if (!hasSession() || !client.connected || pending || dialogWaiter || client.busy || refreshWork || waveformWork || adjusting() || client.volumeStreaming) return;
     const ticket = generation; lastPoll = performance.now();
     const work = client.refresh({
       retryTransient: true,
@@ -625,9 +746,9 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
         status = `SoundCraft 状态暂未读到，正在核对原工程（${attempt}/${total}）；请等状态恢复后操作。`;
         render();
       },
-    }).then(async () => {
+    }).then(async snapshot => {
       if (ticket !== generation || !hasSession()) return;
-      if (formalReady()) await deckPlayback.read();
+      if (formalReady() && !deckPlayback.useFrame?.(snapshot)) await deckPlayback.read();
       connectionIssue = '';
       if (ticket === generation && hasSession() && checkingConnection) {
         status = '已重新确认原工程连接，可以继续控制。';
@@ -678,34 +799,76 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
       volume.detach(); seek.detach(); tempo.detach(); eq.detach(); rate.detach(); fxPopup.detach(); presetsPopup.detach(); linkedVolume.detach(); linkedEq.detach(); songPopup.detach(); waveforms.cancel();
       if (!retainFormal) { disarm(); bindings = {A:'', B:''}; tempoReference = null; }
     }
+    dialogWaiter?.(false);
     generation++; opened = false; eyes = false; observing = false; pending = false; drafting = false;
     if (!formalEnabled) { client.disconnect(); history = []; }
     root.classList.toggle('hidden', true); onVisibility?.(false); render();
   }
-  async function enableFormal() {
-    if (!opened || pending || client.busy || adjusting() || !client.connected) return;
-    const ticket = generation; pending = true; render();
+  function pairAudioTracks(snapshot, playback, previous) {
+    const tracks = snapshot.tracks.filter(track => track.kind === 'audio' && track.inactive !== true
+      && playback.tracks.some(row => row.track === track.id));
+    if (tracks.length < 2) throw new Error('当前工程至少需要两条已启用的音频轨道，请准备好后重试');
+    const sameSession = previous.projectKey === snapshot.projectKey && previous.epoch === snapshot.playbackRateEpoch;
+    const paired = { A: '', B: '' };
+    for (const deck of ['A', 'B']) {
+      if (sameSession && tracks.some(track => String(track.id) === bindings[deck])
+        && !Object.values(paired).includes(bindings[deck])) paired[deck] = bindings[deck];
+    }
+    for (const deck of ['A', 'B']) {
+      if (!paired[deck]) paired[deck] = String(tracks.find(track => !Object.values(paired).includes(String(track.id))).id);
+    }
+    return paired;
+  }
+  async function enableFormal({ autoConnect = false } = {}) {
+    if ((!opened && !autoConnect) || pending || client.busy || adjusting() || client.volumeStreaming
+      || (!autoConnect && !client.connected)) return false;
+    const ticket = generation;
+    const previous = { projectKey: client.snapshot?.projectKey, epoch: client.snapshot?.playbackRateEpoch };
+    pending = true;
+    if (autoConnect) status = '正在连接并自动配对 A/B 音轨…';
+    render();
     try {
-      await client.refresh();
+      if (autoConnect) {
+        disarm(); connectionIssue = ''; eyes = false; history = []; tempoReference = null;
+        rates.snapshot = null; fx.snapshot = null;
+        if (desktop) await desktop.ensureSoundCraft();
+        if (ticket !== generation) return false;
+        await client.connect();
+      } else await client.refresh();
+      if (ticket !== generation) return false;
+      const projectKey = client.snapshot?.projectKey, epoch = client.snapshot?.playbackRateEpoch;
       const playback = await deckPlayback.read();
+      if (ticket !== generation) return false;
       if (!playback) throw new Error(deckPlayback.message || '未取得单轨播放状态，请核对 SoundCraft 控制模式');
-      if (ticket !== generation || !opened) return;
+      if (playback.projectKey !== projectKey || playback.epoch !== epoch
+        || client.snapshot?.projectKey !== projectKey || client.snapshot?.playbackRateEpoch !== epoch) {
+        throw new Error('SoundCraft 工程或播放会话已变化，请重新开启真实控制');
+      }
+      if (autoConnect) bindings = pairAudioTracks(client.snapshot, playback, previous);
       if (!validBindings() || !client.snapshot?.projectKey) throw new Error('请为 A、B 选择两个不同且有效的真实轨道 ID');
       await client.captureAudioBaseline({A:Number(bindings.A), B:Number(bindings.B)});
-      if (ticket !== generation || !opened) return;
+      if (ticket !== generation) return false;
+      if (!client.connected || client.snapshot.projectKey !== projectKey || client.snapshot.playbackRateEpoch !== epoch) {
+        throw new Error('SoundCraft 工程或播放会话已变化，请重新开启真实控制');
+      }
       if (tempoReference?.projectKey !== client.snapshot.projectKey) rememberTempo();
       boundProjectKey = client.snapshot.projectKey; formalEnabled = true; connectionIssue = ''; eyes = false; observing = false;
-      status = '进阶页已接入真实工程。选择 A 或 B 可独立播放／暂停，选择 AB 可控制工程播放。';
+      status = '面板已连接 SoundCraft 工程。选择 A 或 B 可独立播放／暂停，选择 AB 可控制工程播放。';
       pending = false; render(); // Publish availability before the parent changes its route.
       onFormalMode?.(true); close();
       lastPoll = -Infinity;
+      return true;
     } catch (error) {
-      if (ticket === generation) { connectionIssue = error.message; disarm(); status = error.message; }
+      if (ticket === generation) {
+        connectionIssue = error.message; disarm(); status = error.message;
+        if (autoConnect) report('一键开启真实控制', error.message, false, '助手操作', '', { feedbackRegion: 'header' });
+      }
+      return false;
     } finally { if (ticket === generation) { pending = false; lastPoll = performance.now(); render(); } }
   }
   function demoMode() {
     if (pending || client.busy || adjusting()) return;
-    disarm(); eyes = false; history = []; status = '已返回网页演示模式；未暂停 SoundCraft 工程。';
+    disarm(); eyes = false; history = []; status = '已返回演示模式；未暂停 SoundCraft 工程。';
     close(); onFormalMode?.(false);
   }
   async function resetAudio() {
@@ -738,7 +901,7 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
   }
   async function openFormalVolume(deck, source = '手动控制', gesture = '打开真实音量', note = '') {
     if (adjusting()) return;
-    if (!formalReady()) { render(); report(gesture, '真实控制未就绪，请重新连接并启用进阶页真实控制', false, source, note); return; }
+    if (!formalReady()) { render(); report(gesture, '真实控制未就绪，请重新连接并启用真实控制', false, source, note); return; }
     if (!['A','B','AB'].includes(deck)) { report(gesture, '请选择 A、B 或 AB', false, source, note); return; }
     if (pending || client.busy) { report(gesture, '正在等待上一个请求，请稍候', false, source, note); return; }
     if (source === '眼动识别' && !eyeReady(true)) {
@@ -757,7 +920,7 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
         report(gesture,'已打开 AB 实时音量共同偏移，保留两轨原有音量差',true,source,note);return;
       }
       const track = client.snapshot.tracks.find(item => String(item.id) === trackId);
-      volume.open(track.id);
+      volume.open(track.id, deck);
       report(gesture, `已打开 Deck ${deck}「${track.name}」的真实音量滑块`, true, source, note);
     } catch (error) {
       if (ticket === generation) {
@@ -767,15 +930,17 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
     } finally { if (ticket === generation) { pending = false; lastPoll = performance.now(); render(); } }
   }
   async function runFormal(action = 'togglePlayback', source = '手动控制', gesture = action, note = '', scope = 'AB') {
-    if (!formalReady()) { render(); report(gesture, '真实控制未就绪，请重新连接并启用进阶页真实控制', false, source, note); return; }
+    if (!formalReady()) { render(); report(gesture, '真实控制未就绪，请重新连接并启用真实控制', false, source, note); return; }
     if (pending || client.busy || adjusting()) { report(gesture, '正在等待上一个请求或参数弹窗，请稍候', false, source, note); return; }
     if (source === '眼动识别' && !eyeReady()) { report(gesture, '摄像头／人脸／静息校准未就绪，未发送真实控制', false, source, note); return; }
     if (action !== 'togglePlayback' && action !== 'undo') { report(gesture, '此操作尚未接入 SoundCraft', false, source, note); return; }
     if (action === 'undo' && !history.length) { report(gesture, '没有可撤回的真实参数修改；播放时间保持不变', false, source, note); return; }
+    const undo = action==='undo' ? history.at(-1) : null;
+    const presetUndo = undo?.type==='tone' && !undo.kind ? {action:'undo',phase:'restored',scope:undo.scope||scope,presetId:undo.presetId??null} : null;
     const solo = action === 'togglePlayback' && ['A', 'B'].includes(scope);
     const ticket = generation; pending = true; render();
     try {
-      await client.refresh();
+      const preflight = await client.refresh();
       if (ticket !== generation) return;
       if (!formalReady()) throw new Error('工程或轨道绑定已变化，请重新连接并启用真实控制');
       if (source === '眼动识别' && !eyeReady()) throw new Error('当前人脸或静息校准未就绪，未发送真实控制');
@@ -783,21 +948,33 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
       if (solo) {
         const track = Number(bindings[scope]), peer = Number(bindings[scope === 'A' ? 'B' : 'A']);
         const result = await deckPlayback.toggle(track, peer,
-          () => ticket === generation && formalReady() && (source !== '眼动识别' || eyeReady()));
+          () => ticket === generation && formalReady() && (source !== '眼动识别' || eyeReady()), preflight);
         const paused = result.tracks.find(row => row.track === track).paused;
-        message = `Deck ${scope} 已${paused ? '暂停' : '播放'}`;
+        const notice = !paused && await confirmPlayback(ticket, [track], result);
+        // Compatibility for older builds that cannot park the last deck
+        // and the transport in a single command.
+        if (paused && result.playing && result.trackIds.length === 2 && result.tracks.every(row => row.paused)
+            && ticket === generation && formalReady()) {
+          await client.pause();
+          await deckPlayback.read();
+        }
+        message = notice || `Deck ${scope} 已${paused ? '暂停' : '播放'}`;
       } else if (action === 'togglePlayback') {
         const playing = client.snapshot.playing;
-        await client[playing ? 'pause' : 'play']();
-        message = playing ? 'SoundCraft 整个工程已暂停' : 'SoundCraft 整个工程已播放（A/B 共用播放头）';
+        const current = await client[playing ? 'pause' : 'play'](preflight);
+        const frame = deckPlayback.useFrame?.(current);
+        if (playing && !frame && ticket === generation && formalReady()) await deckPlayback.read();
+        message = playing ? 'SoundCraft 整个工程已暂停'
+          : (await confirmPlayback(ticket, [Number(bindings.A), Number(bindings.B)], frame) || 'SoundCraft 整个工程已播放');
       } else {
         message = await undoLast(ticket, false);
       }
-      if (ticket === generation) report(gesture, message, true, source, note);
+      if (ticket === generation) report(gesture, message, true, source, note,presetUndo?{presetOperation:presetUndo}:{});
     } catch (error) {
       if (ticket === generation) {
         if (!client.connected || error.mayHaveExecuted) { connectionIssue = error.message; disarm(); }
-        report(gesture, `${error.message}${error.mayHaveExecuted ? '；可能已执行，请重新连接核对，未自动重发' : ''}`, false, source, note);
+        report(gesture, `${error.message}${error.mayHaveExecuted ? '；可能已执行，请重新连接核对，未自动重发' : ''}`, false, source, note,
+          presetUndo?{presetOperation:{...presetUndo,phase:'error'}}:{});
       }
     } finally { if (ticket === generation) { pending = false; lastPoll = performance.now(); render(); } }
   }
@@ -883,8 +1060,11 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
       if (!catalog.length) throw new Error('当前工程没有可用素材，且网页曲库为空；请先在 SoundCraft 导入素材或在「曲库与设置」导入曲目。');
       if (songIssue(target) || source === '眼动识别' && !eyeReady(true)) throw new Error('控制状态已变化，请重新选曲。');
       const currentSource = projectSources.find(item => item.sourceId === track.activeSourceId);
+      target.loadedSongName = currentSource?.name;
+      target.loadedSourceId = currentSource?.sourceId;
       target.initialIndex = Math.max(0, catalog.findIndex(item => songNameKey(item.name) === songNameKey(currentSource?.name)));
-      songPopup.open(target, catalog);
+      target.projectPath = snapshot.projectPath;
+      songPopup.open(target, catalog, songs.metadata && (signal => songs.metadata(signal)));
       report(gesture, `已打开 Deck ${deck} 的连续选曲。`, true, source, note);
     } catch (error) {
       if (ticket === generation) report(gesture, error.message, false, source, note);
@@ -896,6 +1076,17 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
     const result = await client.loadDeckSong({ ...target, song,
       canLoad: () => !songIssue(target) && (source !== '眼动识别' || eyeReady(true)) });
     if (target.generation === generation) {
+      if (!song.sourceId) {
+        // The readback identifies the engine's new source independently of its name.
+        const snapshot = client.snapshot;
+        const loaded = snapshot.tracks.find(track=>track.id===target.track)?.activeSourceId;
+        const engineSource = snapshot.sources.find(row=>row.sourceId===loaded);
+        const manual = songReference('',song);
+        if (engineSource && Object.keys(manual).length) {
+          try { saveSongReference(snapshot.projectPath,engineSource,manual); }
+          catch { /* The native load already succeeded. */ }
+        }
+      }
       // A fresh playlist has its own playback origin, so old seek receipts cannot be reused.
       history = [];
       waveforms.cancel();
@@ -920,6 +1111,10 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
       event.stopPropagation?.();void editEffect(null,EFFECTS.includes(q('scFxType').value)?q('scFxType').value:'reverb',button.id==='scToggleFx');
     }
     else if (button.id === 'scOpenTempo') { event.stopPropagation?.(); void openTempo(); }
+    else if (button.id === 'scChooseProject' || button.id === 'scUseDemo') {
+      event.stopPropagation?.();
+      if (desktop && !pending) void desktopProject(button.id === 'scChooseProject' ? 'chooseProject' : 'useDemo');
+    }
     else if (button.id === 'scConnect') { event.stopPropagation?.(); void connect(); }
     else if (button.id === 'scEnableFormal') { event.stopPropagation?.(); void enableFormal(); }
     else if (button.id === 'scDemoMode') { event.stopPropagation?.(); demoMode(); }
@@ -946,6 +1141,7 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
   initialized = true;
   function openPanel(){
     if (pending || client.busy || adjusting() || client.volumeStreaming) return false;
+    if (desktop) void desktopProject('project');
     generation++; opened = true; eyes = false; observing = false;
     if (!formalEnabled) lastFace = -Infinity;
     status = client.connected ? '已连接 SoundCraft；本区眼动默认关闭。' : '请先连接并读取真实工程；本区眼动默认关闭。'; root.classList.toggle('hidden', false); onVisibility?.(true); render();
@@ -953,11 +1149,14 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
   }
   return {
     isOpen: () => opened,
-    isBusy: () => checkingConnection || pending || !!client.busy && !refreshWork,
+    isObserving: () => observing,
+    isBusy: () => checkingConnection || pending || !!dialogWaiter || !!client.busy && !refreshWork,
     isAdjusting: adjusting,
+    acceptsDialog, openDialogAfterReceipt,
     eyesEnabled: () => eyes,
     getSession,
     hasSession,
+    startRealControl: () => afterRefresh(() => enableFormal({autoConnect:true})),
     resetAudio: async () => {
       const result = await afterRefresh(resetAudio);
       if (result?.executed !== true) throw new Error('SoundCraft 状态仍在核对或会话已变化，音频未确认恢复');
@@ -967,6 +1166,7 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
     openFormalRate:(deck,source,gesture,note,options={})=>afterRefresh(()=>openRate(deck,source,gesture,note,true,options)),
     readRates:()=>afterRefresh(async()=>{const result=await rates.read();render();return result;}),
     readEffects:()=>afterRefresh(readEffects),
+    readTones:()=>afterRefresh(readTones),
     readWaveforms,
     clearWaveforms:()=>waveforms.cancel(),
     openFormalPreset:(...args)=>afterRefresh(()=>openFormalPreset(...args)),
@@ -987,7 +1187,7 @@ export function mountSoundCraftPanel(root, { environment, onResult, onVisibility
       if (hasSession()) {
         volume.tick(); seek.tick(); tempo.tick(); eq.tick(); rate.tick(); fxPopup.tick(); presetsPopup.tick(); linkedVolume.tick(); linkedEq.tick(); songPopup.tick();
         if (formalEnabled && !formalReady()) render(); else notifySession();
-        if (performance.now() - lastPoll >= 1500) refresh();
+        if (performance.now() - lastPoll >= playbackPollInterval()) refresh();
       }
     },
     gesture(gesture, source, note = '') {
