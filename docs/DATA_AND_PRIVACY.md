@@ -9,7 +9,7 @@
 - 168 active temporal templates: 24 each for Look Left, Look Right, Look Up, Look Down, Long Blink, Double Blink and Natural.
 - 20 frames per sequence, 25 numeric features per frame.
 - Classifier configuration: resample length 20, DTW band 3, k = 3, rejection factor 2, duration weight 1.
-- Stored offline candidate/evaluation information. These records are not the paper's participant-study results or a latency benchmark.
+- Offline model evaluation records. These estimates do not measure live response times or performance in the user study.
 
 Labels and generic source display names retain their Chinese internal representation for compatibility with the existing code; the English UI translates them. Source-set count must not be interpreted as the number of distinct research participants. The old removed source and its seven-template contribution are not retained in this active package.
 

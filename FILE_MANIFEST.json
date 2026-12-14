@@ -12,8 +12,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17600,
-      "sha256": "decbf061538ededc3cfd83840d8cfd03c893d45c06bbf0a70c82c597d6b0a5f9"
+      "bytes": 17315,
+      "sha256": "6a8937fdd3fbd017a2746e27a55255ccd9ac5753de4d49d4011ae9c765fce859"
     },
     {
       "path": "assets/gazemix/bpm-a.svg",
@@ -327,8 +327,8 @@
     },
     {
       "path": "docs/DATA_AND_PRIVACY.md",
-      "bytes": 4290,
-      "sha256": "72cd9e633121390b08d7d59b729568e4969903d692afa375f19761e091ce4ba1"
+      "bytes": 4276,
+      "sha256": "cc2ed3631679782dcb329906f5d642e8cf833759f575ebb41e2d56ce97f35079"
     },
     {
       "path": "docs/SOUNDCRAFT.md",

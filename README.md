@@ -1,10 +1,12 @@
 # GazeDeck
 
-**Webcam eye gestures for personalized, accessible music interaction.**
+**Hands-free music control with a webcam.**
 
-GazeDeck is a browser-based research prototype for people who may benefit from hands-free interaction, including people with motor impairments. It combines personalized temporal gesture recognition, gaze-driven parameter sliders, and a two-deck music interface. It is not a medical device or a clinically validated assistive system.
+GazeDeck lets you mix two audio tracks using eye movements and blinks. You can choose a track, start playback, adjust volume and shape the sound with EQ and effects. For example, looking right in the Sound & FX menu opens the volume slider. Looking right again raises the volume, and returning your gaze to the centre holds it steady.
 
-This repository accompanies an **ACM IUI 2027 Demos submission**. It does not imply acceptance or a published DOI.
+Designed for people who have difficulty using hand-operated controls, GazeDeck offers two ways to start. **Quick Experience** uses a built-in recognition model. **Personalized mode** learns your gestures and calibrates the sliders to your gaze range.
+
+GazeDeck is an interaction design prototype. It has not been clinically validated for medical use.
 
 ## Download GazeDeck 0.4.4 · Windows x64
 
@@ -125,7 +127,7 @@ The project owner authorized public distribution of these de-identified features
 
 ## Evaluation and limitations
 
-The authors report **10 participants**, **296 valid intentional-gesture trials**, and **224 correct recognitions**, giving **75.7% overall accuracy**. These are author-provided study aggregates, not measurements produced by the release checks or the bundled cross-source model evaluation. This repository does not independently reproduce the study analysis. It does not establish equivalent Quick Experience accuracy, clinical effectiveness, or a general response-time guarantee.
+In a user study with **10 participants**, GazeDeck correctly recognized **224 of 296** intentional gestures (**75.7%**). These figures come from the project team's study. The release checks did not reproduce that analysis, and the results do not establish the accuracy of Quick Experience.
 
 Important current limits include sensitivity to camera placement, head motion and lighting; dependence on representative personal samples; a Quick Experience population/domain mismatch risk; missing independent slider calibration in the Quick Experience entry path; no separately matched Quick Experience user study; and no validated end-to-end latency or listening-quality benchmark. Communication Board, Rhythm Accompaniment and other exploratory modules remain in the source but are not presented as core validated outcomes.
 
@@ -162,9 +164,6 @@ python -B desktop/web/build_web.py
 | Gaze slider does not move | Complete independent slider calibration in personalized mode; Quick Experience currently has no such calibration |
 | Stale interface after updating files | Reload with **Ctrl+F5**; do not delete personal browser data just to refresh code |
 
-## Authors and citation
+## Project credits
 
-- **Yuxuan YANG** — first author.
-- **Zhan CHEN** — second and corresponding author.
-
-Prepared for **ACM IUI 2027 Demos submission**. Publication details and a formal paper citation will be added after they are available. Until then, cite the repository URL and the exact commit you used; no DOI or acceptance status is asserted.
+**Yuxuan YANG** and **Zhan CHEN**
