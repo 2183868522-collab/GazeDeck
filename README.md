@@ -8,18 +8,24 @@ Designed for people who have difficulty using hand-operated controls, GazeDeck o
 
 GazeDeck is an interaction design prototype. It has not been clinically validated for medical use.
 
-## Download GazeDeck 0.4.4 · Windows x64
+## Download GazeDeck 0.4.5 · Windows x64
 
 | Edition | Download | Launch |
 | --- | --- | --- |
-| Desktop · 桌面版 | [Windows installer · MSI](https://github.com/2183868522-collab/GazeDeck/releases/download/v0.4.4/GazeDeck-0.4.4-Windows-x64.msi) | Install, then open **GazeDeck** from Start. |
-| Full web edition · 完整网页版 | [Browser package · ZIP](https://github.com/2183868522-collab/GazeDeck/releases/download/v0.4.4/GazeDeck-0.4.4-Web-Windows-x64.zip) | Extract everything and run `Start-GazeDeck-Web.cmd`. Keep the console open. Use Chrome or Edge at [localhost:8917](http://localhost:8917/). |
+| Desktop · 桌面版 | [Windows installer · MSI](https://github.com/2183868522-collab/GazeDeck/releases/download/v0.4.5/GazeDeck-0.4.5-Windows-x64.msi) | Install, then open **GazeDeck** from Start. |
+| Full web edition · 完整网页版 | [Browser package · ZIP](https://github.com/2183868522-collab/GazeDeck/releases/download/v0.4.5/GazeDeck-0.4.5-Web-Windows-x64.zip) | Extract everything and run `Start-GazeDeck-Web.cmd`. Keep the console open. Use Chrome or Edge at [localhost:8917](http://localhost:8917/). |
 
-Both downloads include the recognition model, MediaPipe, embedded Python, the **SoundCraft 0.21.0** control build and two synthesized demo tracks. The web edition runs in your browser using a local service for audio control and access to projects. No additional runtime downloads are required. The installer is unsigned. [Release notes and SHA-256 checksums](https://github.com/2183868522-collab/GazeDeck/releases/tag/v0.4.4)
+Both downloads include the recognition model, MediaPipe, embedded Python, the **SoundCraft 0.21.0** control build and two synthesized demo tracks. The web edition runs in your browser using a local service for audio control and access to projects. No additional runtime downloads are required. The installer is unsigned. [Release notes and SHA-256 checksums](https://github.com/2183868522-collab/GazeDeck/releases/tag/v0.4.5)
 
 **中文快速开始** · 桌面版安装后从开始菜单打开。网页版请下载上表中的完整 ZIP，解压后双击 `Start-GazeDeck-Web.cmd` 并保持窗口开启。两版均可离线使用。进入「快捷体验」，启动摄像头并授权，自然注视屏幕，采集到 60 帧有效画面即可使用内置模型，无需自己录制或导入样本。视线连续滑块需先在个人模式下校准。要听到示例音频，请进入眼动控制面板，点击「连接 SoundCraft」，选择「曲目与播放管理」和目标音轨，再点击播放。
 
-### What changed
+### What changed in 0.4.5
+
+- Switch training environments at the top of **Calibration & recording**. In **03 · Gesture recording**, the gesture list shows how many samples you have for each gesture in the selected environment.
+- After recording, check how many samples you added, undo the latest sample for that gesture or move straight to the next gesture.
+- Expand **Gestures & samples** to compare counts across environments and manage samples in batches.
+
+### Shared features
 
 - Both editions share the silver control panel, calibration workbench, gesture list including Look Down, and updated factory settings.
 - Directional gestures can be recognized earlier when confidence and eye-open checks pass. The paired SoundCraft build handles commands even when minimized.
@@ -48,14 +54,14 @@ The model manager can import/export a Quick Experience package, synchronize loca
 ## Personalized mode: calibrate, record, then control
 
 1. Create or select a local user profile. Stop Quick Experience control and return to the regular training workflow when using your personal model.
-2. In **Calibration & Recording**, perform **neutral baseline calibration** while looking naturally at the center. Repeat it when the camera position or environment changes substantially.
+2. Open **Calibration & recording**. For a new setup, start **Rest calibration** and look naturally at the centre of the screen. For a familiar setup, select the matching training environment at the top of the page.
 3. Optionally complete **five-direction calibration**: center, left, right, up and down. This estimates personal eye-motion ranges. Default sensitivity parameters remain available if this calibration is skipped.
 4. Record several examples of each intentional gesture: **Look Left, Look Right, Look Up, Look Down, Long Blink and Double Blink**. Also record **Natural** examples of ordinary, unintended movements. Natural examples help distinguish commands from routine motion.
 5. For continuous sliders, complete the separate **left–center–right gaze-slider calibration**. It is distinct from the five-direction gesture calibration. Calibration pacing can be adjusted in Settings.
 6. Use the recognition/testing controls to check your samples. The **Test & Improve** workflow can generate a candidate from reviewed errors and compare it on independent confirmation trials; it changes training samples only when you explicitly apply the improvement.
 7. Open the **Gaze Control Panel**. Choose a function first, then a target (**A, B or AB**) using the current labels. Manual simulation buttons let you inspect the same interface workflow without relying on recognition.
 
-Personal profiles, samples and settings are stored locally in the browser. Export data you need to retain; clearing browser site data or changing the origin/browser can make saved profiles unavailable. Recalibration and model selection are not uploads to this repository.
+Each edition keeps personal profiles, samples and settings on your device. Export a profile before switching editions, changing browsers or clearing site data. Calibration and model selection stay local.
 
 ## Music interaction tutorial
 

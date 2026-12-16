@@ -1,4 +1,4 @@
-# GazeDeck 0.4.4 third-party components and reuse status
+# GazeDeck 0.4.5 third-party components and reuse status
 
 ## GazeDeck code and research features
 

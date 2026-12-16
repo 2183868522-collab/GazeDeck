@@ -1,4 +1,4 @@
-GazeDeck Web 0.4.4  |  Windows x64
+GazeDeck Web 0.4.5  |  Windows x64
 ==================================
 
 1. 完整解压 ZIP 到可写文件夹。双击 Start-GazeDeck-Web.cmd，保持启动窗口开启。
@@ -8,6 +8,8 @@ GazeDeck Web 0.4.4  |  Windows x64
    收集 60 帧有效画面后，即可使用内置的 168 份识别模板，无需导入档案或录制动作。
    内置模型 v3 来自 15 组去标识来源、846 条有效样本，不含人脸图像。
    要用视线连续调节滑块，请在个人模式完成静息校准、动作录制和滑块校准。
+   个人模式下，可在「校准与录制」顶部切换训练环境。「03 动作样本录制」显示当前环境中各动作的样本数。
+   录完可撤销最近一个样本，或切换到下一动作。展开「动作与样本管理」可查看当前及历史环境的样本统计并批量管理样本。
 3. 进入眼动控制面板，点击「连接 SoundCraft」，等待双轨就绪。
    在「曲目与播放管理」选择 Deck A 或 B，点「播放 / 暂停」。连接本身不会开始播放。
    已有兼容会话时将复用它。请先保存并关闭占用端口 7979 的旧版 SoundCraft。
@@ -22,6 +24,10 @@ GazeDeck Web 0.4.4  |  Windows x64
 2. Open Quick Experience, start the camera and allow access. Face the screen naturally for 60 valid frames.
    The bundled v3 model includes 168 templates from 846 de-identified samples across 15 source sets.
    No personal recordings are needed to try gestures. Continuous gaze sliders require personal calibration.
+   In personal mode, switch environments at the top of Calibration & recording. Step 03 shows sample
+   counts for each gesture in that environment. After recording, undo the latest sample or move on
+   to the next gesture.
+   Expand Gestures & samples to compare counts across environments and manage samples in batches.
 3. Enter Gaze Control Panel and select Connect SoundCraft. When both decks are ready, use Tracks & playback
    to select Deck A or B and press Play/Pause. Connecting alone will not start playback.
    An existing compatible session on port 7979 will be reused. Save and exit other versions before connecting.

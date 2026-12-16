@@ -12,8 +12,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17361,
-      "sha256": "2ebaf8c266ebc7d4334a6af6649f0ed007f5443beec48d765296562d47addecf"
+      "bytes": 17785,
+      "sha256": "32306e56ef1c9456067311f33b7e439df12052e6c069020b80c0ede9aaed288e"
     },
     {
       "path": "assets/gazemix/bpm-a.svg",
@@ -252,8 +252,8 @@
     },
     {
       "path": "desktop/web/README.txt",
-      "bytes": 3106,
-      "sha256": "8d8ba678467a2c439b6bd0bc5299b3adb413e4095959837c53283fcc17ab8a42"
+      "bytes": 3745,
+      "sha256": "e1167b88b45d05b1fd9f16e66aefd6c0e315c86b6b51c4e3b9ba0d3b36183da0"
     },
     {
       "path": "desktop/web/Start-GazeDeck-Web.cmd",
@@ -313,7 +313,7 @@
     {
       "path": "desktop/windows/package.json",
       "bytes": 158,
-      "sha256": "bab1011166b86cd572ba7ac0f26d15c4dc7d16b308197c37c36afd8dbe7f5029"
+      "sha256": "e8014905d0248fe8ef67a68bc60c557872beaa13f5987cc74c5efb6f7ba30cf0"
     },
     {
       "path": "desktop/windows/preload.cjs",
@@ -333,22 +333,22 @@
     {
       "path": "docs/SOUNDCRAFT.md",
       "bytes": 3196,
-      "sha256": "f9d7ee6a8b3ae14833c49525335a3e2304e277b493093593ab054236ea4ef24d"
+      "sha256": "8cbfc5fdd0b985233a97caba577bf8465e9a5e9bceed38837f4ec4df461fd687"
     },
     {
       "path": "docs/THIRD_PARTY.md",
       "bytes": 3051,
-      "sha256": "ec71739fa13c8996fe432cb9420957e6320c64445fbd7579be0d50c68d94a246"
+      "sha256": "a3aa54dcb179210f34a58a938745fbe76565b8bbc4c3f7bbd85f3ede49462d83"
     },
     {
       "path": "docs/VERIFICATION.md",
-      "bytes": 7123,
-      "sha256": "0f73dcc41dbbdbc94d5838cfc3817b15ffb584686b4a4094c31b9ccf46b1a246"
+      "bytes": 7964,
+      "sha256": "3204ffdc897c0695d4589998318b7a1b9afd313eaf847c39c377dbc422d1023e"
     },
     {
       "path": "docs/windows-desktop.md",
-      "bytes": 4576,
-      "sha256": "31cfcfe408181a35d91ecdfb614b0da7e6df9fbf32d36952ecf921277fb8f921"
+      "bytes": 5266,
+      "sha256": "2c5492132880a7b161a556d1df64fe12980902954907f79ed8467dca7d1f0f97"
     },
     {
       "path": "gazedeck-advanced.css",
@@ -412,8 +412,8 @@
     },
     {
       "path": "gazemix-training.css",
-      "bytes": 22770,
-      "sha256": "f824577f34eb77ddb4458f05ac57849adf7e67c51ed149014de78dac384d3a05"
+      "bytes": 27305,
+      "sha256": "5a090bac942e1c74eb95828be548676d6b1fad81b53325784f60c333b4aed06f"
     },
     {
       "path": "gazemix-utilities.css",
@@ -432,8 +432,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 47177,
-      "sha256": "a99ce48654db45b3693f0e15c4aa3f47131b4f82f9f468a7bd614eecdebeae21"
+      "bytes": 45799,
+      "sha256": "e158bef6e9415c44582d67598fdd9f6d3e20d4a60004ad36bf839cf27abfd23a"
     },
     {
       "path": "models/face_landmarker.task",
@@ -497,8 +497,8 @@
     },
     {
       "path": "src/app.js",
-      "bytes": 109846,
-      "sha256": "243b4807ab5b7e695e60fa3403538bdc7a0aaad534cdd69ae55c34e4cfa8bab7"
+      "bytes": 110909,
+      "sha256": "3afc92b26c0087a7bc1fcee9dc1c3c38dd4e712e7c01be61882d408444289326"
     },
     {
       "path": "src/baseline.js",
@@ -737,8 +737,8 @@
     },
     {
       "path": "src/i18n-curated.js",
-      "bytes": 97784,
-      "sha256": "0c50e1b9990994c82e1dd160c9c95ff6f25fcc4224e9ff3dfb29c0dee61a8f0f"
+      "bytes": 101351,
+      "sha256": "25806a0ab5c32370295381397a26f6b2a89f7c0788e343b02ddac56a13549bee"
     },
     {
       "path": "src/i18n.js",
@@ -912,8 +912,8 @@
     },
     {
       "path": "src/training-workbench.js",
-      "bytes": 8925,
-      "sha256": "a841800d78b13f21aa9ad9600d3b3050e02b6ce42364a884e240be1d74bb3e0d"
+      "bytes": 11203,
+      "sha256": "31aa1bd1c2a367bfc44e4f2c3684b10a06196bccbe9440abb463898366e26b7f"
     },
     {
       "path": "src/withdrawn-source.js",
@@ -952,8 +952,8 @@
     },
     {
       "path": "tests/browser_flow.mjs",
-      "bytes": 7898,
-      "sha256": "1ec2eb67c50a6ecabac4359462c0060369b17d779d982c95adcf27ee96b0ca0a"
+      "bytes": 10265,
+      "sha256": "a7818d0653c789a3742a8674f3a66f42de62e5b0d08f516bde7ed96c292e072e"
     },
     {
       "path": "tests/browser_smoke.mjs",
@@ -1072,8 +1072,8 @@
     },
     {
       "path": "tests/ui-layout.test.js",
-      "bytes": 3406,
-      "sha256": "cbd925e2670e06a093b87a07e07966730f4604b761c64e0f4b1b6dcf69594cb7"
+      "bytes": 3653,
+      "sha256": "077d715321bf02585d5e4c7207b25515f0e9ecdfafd8f123df7475a7afb8ac21"
     },
     {
       "path": "third-party-licenses/Apache-2.0.txt",
@@ -1126,5 +1126,5 @@
       "sha256": "8a3092d34c79d3f57e6ba8592105e8a90f6b07c27891ffecd14cca428bfd3e31"
     }
   ],
-  "purpose": "SHA-256 of Git blobs for GazeDeck 0.4.4, excluding this manifest and Git metadata."
+  "purpose": "SHA-256 of Git blobs for GazeDeck 0.4.5, excluding this manifest and Git metadata."
 }

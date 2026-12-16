@@ -65,6 +65,17 @@
         <p>启用后使用此环境的样本。</p><button type="button" id="activatePendingBaseline">启用新环境</button></section>
     </div><p class="wb-dialog-tip"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-sun"></use></svg> <span>仅光照改变时，可以先保留原环境，再使用「适配当前光照」。</span></p>
   </dialog>
+  <dialog id="wbGestureMenu" class="wb-dialog wb-small-dialog" aria-labelledby="wbManageTitle">
+    <form method="dialog" class="wb-dialog-head">
+      <h2 id="wbManageTitle"></h2><button aria-label="关闭" autofocus>×</button>
+    </form>
+    <div class="wb-manage-actions">
+      <button type="button" data-rename>重命名动作</button>
+      <button type="button" data-del-latest>删除最近 5 个样本</button>
+      <button type="button" data-clear>清空此动作的当前环境样本</button>
+      <button type="button" data-del class="danger">删除动作及全部样本</button>
+    </div>
+  </dialog>
   <dialog id="wbDeleteRound" class="wb-dialog wb-small-dialog" aria-labelledby="wbDeleteTitle">
     <div class="wb-dialog-head"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-trash"></use></svg><h2 id="wbDeleteTitle">删除本轮测试数据？</h2></div>
     <p>将删除本轮调优及对应的独立确认记录。已应用的训练样本会保留。</p><p class="wb-note">删除后可开始下一轮测试。</p>
@@ -166,7 +177,12 @@
       <div id="tab-train" class="tab active">
         <div class="wb-heading">
           <h2>校准与录制</h2><span class="wb-mode">个人模式</span>
-          <div class="wb-context"><span>训练环境 <b id="wbEnvironment">—</b></span><span>当前样本 <b id="wbSampleCount">0</b></span></div>
+          <div class="wb-context">
+            <label class="wb-env-pick"><span>训练环境</span> <b id="wbEnvironment">—</b>
+              <select id="baselineSelect" aria-label="选择训练环境"></select>
+            </label>
+            <span>当前样本 <b id="wbSampleCount">0</b></span>
+          </div>
           <button id="wbLight" type="button"><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-sun"></use></svg><span>适配当前光照</span></button>
         </div>
         <div class="wb-case wb-personal">
@@ -198,24 +214,48 @@
           </div>
           <section class="wb-wing wb-right"><h3><span id="wbTaskHeading">当前步骤</span><small id="wbRecState" hidden>录制中</small></h3>
             <div id="wbIdleTasks">
+              <p id="wbLightingNotice" class="wb-notice" role="status" hidden>光照适配仅本次有效。录制或校准前，请先恢复训练校准。</p>
               <div class="wb-task" data-wb-task="rest" hidden>
-                <h4>静息校准</h4><p>放松并看屏幕中央 5 秒，可以自然眨眼。</p>
-                <button type="button" data-wb-action="calibrate" class="primary">开始静息校准</button>
+                <h4>静息校准</h4>
+                <p>放松并看屏幕中央 5 秒，可以自然眨眼。</p>
+                <div id="baselineInfo" class="wb-outcome" role="status"></div>
+                <button type="button" id="calibrate" data-wb-action="calibrate" class="primary">开始静息校准</button>
                 <button type="button" data-wb-environment id="wbPendingButton" hidden>选择训练环境</button>
+                <button type="button" id="restoreRecordedBaseline" hidden>恢复有样本的历史环境</button>
+                <p class="wb-tip" id="wbLightTip" hidden>仅光照变化时，使用「适配当前光照」即可保留原样本。</p>
               </div>
               <div class="wb-task" data-wb-task="directions" hidden>
-                <h4>五方向校准</h4><p>依次注视中央、左、右、上、下，记录舒适的眼动范围。</p>
-                <button type="button" data-wb-action="calibrateGaze" class="primary">开始五方向校准</button>
+                <h4>五方向校准</h4>
+                <p>头部保持稳定，依次看中央、左、右、上、下。建议在录制前完成。</p>
+                <div id="personalCalibrationInfo" class="wb-outcome" role="status" hidden>
+                  <div class="wb-stat"><span>横向范围</span><b id="wbHorizontal"></b></div>
+                  <div class="wb-stat"><span>纵向范围</span><b id="wbVertical"></b></div>
+                  <span id="wbEyeApplied"></span>
+                </div>
+                <button type="button" id="calibrateGaze" class="primary">开始五方向校准</button>
               </div>
               <div class="wb-task" data-wb-task="samples" hidden>
-                <h4>动作样本录制</h4><p>先看屏幕中央，做完动作后看回中央。</p>
-                <label class="wb-gesture-pick">选择动作<select id="wbGesture"></select></label>
+                <h4>动作样本录制</h4>
+                <label class="wb-gesture-pick"><span>选择动作</span><select id="wbGesture"></select></label>
+                <div id="wbRecordPlan">
+                  <p id="wbRecordGuide"></p>
+                  <div id="wbRecordTarget" class="wb-stat"><span>建议样本数</span><b>5–10</b></div>
+                </div>
+                <div id="wbSampleResult" role="status" hidden>
+                  <strong id="wbResultTitle"></strong>
+                  <div class="wb-stat"><span>本轮新增</span><b id="wbAdded"></b></div>
+                  <div class="wb-stat"><span>当前动作累计</span><b id="wbCumulative"></b></div>
+                </div>
+                <button type="button" id="wbNext" class="primary" hidden>下一动作</button>
                 <button type="button" data-wb-action="record" class="primary">开始录制</button>
+                <button type="button" id="wbUndo" hidden>撤销最近一个样本</button>
               </div>
-              <div class="wb-task" data-wb-task="slider" hidden>
-                <h4>视线滑块校准</h4><p>依次注视左、中央、右侧目标，建立连续调节的标尺。</p>
-                <button type="button" data-wb-action="calibrateSlider" class="primary">录制滑块左右标尺</button>
-                <button type="button" data-wb-action="tryGazeSlider">试用音量滑块</button>
+              <div class="wb-task" id="sliderCalibrationCard" data-wb-task="slider" hidden>
+                <h4>视线滑块校准</h4>
+                <p>保持头部自然稳定，依次注视左、中央、右侧的蓝色目标点。</p>
+                <div id="gazeCalibrationInfo" class="wb-outcome" role="status"></div>
+                <button type="button" id="calibrateSlider" class="primary">录制滑块左右标尺</button>
+                <button type="button" id="tryGazeSlider">试用音量滑块</button>
               </div>
             </div>
             <div id="wbLiveTask" hidden>
@@ -228,66 +268,24 @@
             </div>
           </section>
         </div>
-        <details id="wbTrainingDetails" class="wb-drawer"><summary>训练设置与样本管理</summary><div class="wb-drawer-content">
-
-        <p class="hint">校准与录制期间，识别结果仅供查看。音乐控制在「④ 眼动控制面板」中进行。</p>
-        <h3>第 1 步 · 静息校准</h3>
-        <p>首次使用时，放松并看着屏幕中央 5 秒，期间可以自然眨眼。已有样本且光线改变时，请使用下方“适配当前光照”，保留原训练环境与样本。</p>
-        <button id="calibrate" class="primary">开始静息校准</button>
-        <span id="baselineInfo" class="muted"></span>
-        <div class="row">
-          <label>校准环境 <select id="baselineSelect" aria-label="选择历史校准环境"></select></label>
-          <button id="restoreRecordedBaseline" class="hidden">恢复有样本的历史环境</button>
-        </div>
-        <p id="baselineRecoveryInfo" class="hint hidden" role="status"></p>
-        <div id="pendingBaselinePanel" class="gaze-calibration-card hidden">
-          <p id="pendingBaselineInfo"></p><button type="button" data-wb-environment>选择训练环境</button>
-        </div>
-        <section class="gaze-calibration-card lighting-adaptation-card" aria-labelledby="lightingAdaptationTitle">
-          <h3 id="lightingAdaptationTitle">适配当前光照（保留样本）</h3>
-          <p>在新光照下看屏幕中央，倒数后采集 5 秒静息数据，可以自然眨眼。仅修正本次使用的静息中心偏移，保留训练尺度、动作样本与原校准。</p>
-          <div class="row">
-            <button id="adaptLighting" class="primary">适配当前光照</button>
-            <button id="restoreLighting" disabled>恢复训练校准</button>
+        <details id="wbTrainingDetails" class="wb-drawer">
+          <summary>动作与样本管理</summary>
+          <div class="wb-drawer-content">
+            <div id="sampleArchiveInfo" role="status">
+              <span>档案总样本 <b id="wbAllSamples"></b></span>
+              <span>当前环境 <b id="wbCurrentSamples"></b></span>
+              <span>历史环境 <b id="wbOtherSamples"></b></span>
+            </div>
+            <table class="gesture-table">
+              <thead><tr><th scope="col">动作</th><th scope="col">当前样本</th><th scope="col">总样本</th><th scope="col">管理</th></tr></thead>
+              <tbody id="gestureRows"></tbody>
+            </table>
+            <div class="row wb-add-gesture">
+              <input id="newGesture" aria-label="新动作名称" placeholder="新动作名称，如：右眼单眨" maxlength="12">
+              <button type="button" id="addGesture">＋ 添加动作</button>
+            </div>
           </div>
-          <p id="lightingAdaptationStatus" role="status" aria-live="polite"></p>
-          <p id="lightingAdaptationDetails" class="muted"></p>
-          <p class="muted">适配仅在本次页面会话有效；刷新、切换用户、训练环境或摄像头后需重新适配。适配期间可测试识别并使用眼动控制面板；录制样本或更新校准前，请先恢复训练校准。若滑块仍偏移，请恢复后重新进行左右标尺校准。</p>
-        </section>
-
-        <div class="gaze-calibration-card">
-          <h3>第 2 步 · 个性化眼动校准</h3>
-          <p>系统会记录眼部开合比例作为参考，并根据五方向的实际眼动范围与静止波动，保守调整各轴起始灵敏度。眼睛形状不会单独触发放大；信号偏弱时不会放大噪声，也不会改变全局活跃度阈值。建议录入样本前完成；可以跳过并使用默认参数。</p>
-          <p class="eye-calibration-instruction">请保持头部自然稳定，视线朝目标方向移动到可舒适保持的最远位置。</p>
-          <p class="muted">倒数和注视保持时间可在「② 设置 → 校准节奏」中分别调整。</p>
-          <div class="row">
-            <button id="calibrateGaze" class="primary">开始五方向校准</button>
-          </div>
-          <p id="personalCalibrationInfo" class="muted" aria-live="polite">尚未校准 · 依次看中央、左、右、上、下；四个方向各重复两次短暂保持。</p>
-        </div>
-
-        <h3>第 3 步 · 录制动作样本</h3>
-        <p>每类动作建议录 5–10 次。录制指定动作时，先看屏幕中央，3 秒倒数结束后按提示做动作，做完再看回中央。<b>「自然」</b>类录的是平时不经意的眨眼和扫视——它就是防误触的关键，务必录。</p>
-        <p id="sampleArchiveInfo" class="hint" role="status"></p>
-        <table class="gesture-table">
-          <thead><tr><th>动作</th><th>已保存样本（当前环境）</th><th></th></tr></thead>
-          <tbody id="gestureRows"></tbody>
-        </table>
-        <div class="row">
-          <input id="newGesture" placeholder="新动作名称，如：右眼单眨" maxlength="12">
-          <button id="addGesture">添加动作</button>
-        </div>
-        <div class="gaze-calibration-card" id="sliderCalibrationCard">
-          <h3>第 4 步 · 视线滑块校准与试用</h3>
-          <p>保持头部自然稳定，依次注视左、中央、右侧的蓝色目标点，录制滑块的左右标尺。此校准独立于五方向个性化校准，不改变已录制的动作样本。</p>
-          <p class="muted">如果目标切换太快，可在「② 设置 → 校准节奏」放慢滑块校准。</p>
-          <div class="row">
-            <button id="calibrateSlider" class="primary">录制滑块左右标尺</button>
-            <button id="tryGazeSlider">试用音量滑块</button>
-          </div>
-          <p id="gazeCalibrationInfo" class="muted">视线滑块尚未校准</p>
-        </div>
-        </div></details>
+        </details>
         <div class="wb-footer wb-logbar">
           <details id="wbDiagnostics">
             <summary><svg class="wb-icon" aria-hidden="true"><use href="assets/gazemix/workbench-icons.svg#i-log"></use></svg><span>识别记录</span><span id="wbRecent" class="wb-recent"></span></summary>

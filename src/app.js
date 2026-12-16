@@ -595,16 +595,10 @@ function renderLightingAdaptation() {
   const adapted = !!lightingAdaptation;
   $('startTuningTest').textContent = adapted ? '开始光照适配验证' : '开始调优测试';
   $('lightingVerificationNote').classList.toggle('hidden', !adapted);
-  $('adaptLighting').disabled = busy || !reference || !count;
-  $('restoreLighting').disabled = busy || !adapted;
-  $('lightingAdaptationStatus').textContent = lightingRun ? '正在适配当前光照，请看屏幕中央'
-    : adapted ? '光照适配已生效：当前识别沿用原样本'
-    : '未启用临时适配：当前使用训练校准';
-  $('lightingAdaptationStatus').closest('section').dataset.adapted = String(adapted);
-  const number = profile.baselines.findIndex(item => item.id === profile.activeBaselineId) + 1;
-  $('lightingAdaptationDetails').textContent = reference
-    ? `训练环境 ${number} · 当前可用样本 ${count}${adapted ? ` · 适配采集 ${lightingAdaptation.numFrames} 帧` : ''}${count ? '' : ' · 请先选择有样本的历史环境'}`
-    : '请先完成静息校准并录制个人动作样本';
+  $('wbLight').disabled = busy || (!adapted && (!reference || !count));
+  $('wbLight').querySelector('span').textContent = adapted ? '恢复训练校准' : '适配当前光照';
+  $('wbLight').title = adapted ? '恢复训练校准后即可录制和校准'
+    : !count ? '请先录制样本，或选择有样本的训练环境' : '临时适配当前光照，保留原样本';
 }
 
 function blockTrainingDuringLightingAdaptation() {
@@ -614,10 +608,12 @@ function blockTrainingDuringLightingAdaptation() {
 }
 
 function clearLightingAdaptation() {
+  const wasAdapted = !!lightingAdaptation;
   lightingAdaptation = null;
   liveBaseline = sessionRecognitionBaseline(activeBaseline(profile));
   segmenter.reset();
-  renderLightingAdaptation();
+  if (wasAdapted) renderTrain();
+  else renderLightingAdaptation();
 }
 
 function cancelLightingAdaptation({ silent = false } = {}) {
@@ -684,13 +680,15 @@ let recordingSpaceCheckPending = false;
 async function startRecording(label) {
   if (mode !== 'idle' || recorder || guidedTest || blockTrainingDuringLightingAdaptation()) return;
   if (!liveBaseline) { setStatus('请先做静息校准', 'warn'); return; }
-  if (recordingSpaceCheckPending) return;
-  const recordingProfile = profile;
+  if (!video.srcObject && !video.src && !testFeed) { setStatus('请先启动摄像头', 'warn'); return; }
+  if (recordingSpaceCheckPending || !profile.gestures.includes(label)) return;
+  const recordingProfile = profile, environment = profile.activeBaselineId;
   recordingSpaceCheckPending = true;
   try {
     if (!await hasRecordingSpace(label)) return;
   } finally { recordingSpaceCheckPending = false; }
-  if (activeTab !== 'train' || profile !== recordingProfile || mode !== 'idle' || guidedTest || lightingAdaptation) return;
+  if (activeTab !== 'train' || profile !== recordingProfile || mode !== 'idle' || guidedTest || lightingAdaptation
+      || profile.activeBaselineId !== environment || $('wbGesture').value !== label) return;
   startSession(profile, { reason: `record:${label}` }); persist();
   const isRest = label === REST_LABEL;
   const windowMs = isRest ? 20000 : profile.settings.recordWindowMs;
@@ -723,12 +721,25 @@ async function startRecording(label) {
       if (recorder !== run || run.cancelled) return;
       mode = 'recording'; inWindow = true; candidates = []; segmenter.reset();
       showPrompt(isRest ? '自然状态录制中…' : `现在：${label}`); beep(990, 0.15);
+      if (isRest) {
+        const started = performance.now();
+        $('wbTrialBar').max = windowMs;
+        $('wbTrialBar').style.setProperty('--wb-ticks', 20);
+        run.timer = setInterval(() => {
+          const elapsed = Math.min(windowMs, performance.now() - started);
+          $('wbTrialBar').value = elapsed;
+          $('wbTrial').textContent = Math.floor(elapsed / 1000) + ' / 20 s';
+        }, 200);
+      }
       setTimeout(closeWindow, windowMs);
     }, () => recorder !== run || run.cancelled);
   };
 
   // Let an action that is still going at the end of the window finish (up to 1.5 s more).
   const closeWindow = () => {
+    clearInterval(run.timer);
+    if (recorder !== run || run.cancelled) return;
+    if (isRest) { $('wbTrialBar').value = windowMs; $('wbTrial').textContent = '20 / 20 s'; }
     const waitStart = performance.now();
     const check = () => {
       if (recorder !== run || run.cancelled) return;
@@ -753,8 +764,10 @@ async function startRecording(label) {
     profile.samples.push(...pendingSamples);
     recorder = null; mode = 'idle'; hidePrompt(); setTabsLocked(false);
     setCaptureWorkspace('idle');
-    rebuildClassifier(); persist(); renderTrain();
-    setStatus(isRest ? `「自然」录到 ${added} 个样本` : `「${label}」录到 ${done} 个样本`);
+    rebuildClassifier();
+    const saved = persist();
+    renderTrain({ label, added: pendingSamples.length, saved });
+    if (saved) setStatus(`「${label}」录到 ${pendingSamples.length} 个样本`);
   };
   trial();
 }
@@ -762,6 +775,7 @@ async function startRecording(label) {
 function cancelRecording() {
   const run = recorder;
   if (!run) return;
+  clearInterval(run.timer);
   run.cancelled = true;
   recorder = null; mode = 'idle'; segmenter.reset(); hidePrompt(); setTabsLocked(false);
   setCaptureWorkspace('idle');
@@ -1279,7 +1293,7 @@ function log(text, cls = '') {
 const captureLocks = new Set();
 function setTabsLocked(locked) {
   if (locked) {
-    document.querySelectorAll('button:not(:disabled), #userSelect:not(:disabled), #wbGesture:not(:disabled)').forEach(control => {
+    document.querySelectorAll('button:not(:disabled), #userSelect:not(:disabled), #wbGesture:not(:disabled), #baselineSelect:not(:disabled)').forEach(control => {
       if (control.id === 'startCamera' || control.id === 'captureStop') return;
       captureLocks.add(control);
       control.disabled = true;
@@ -1326,38 +1340,52 @@ function renderMeters(z) {
   }
 }
 
-function renderTrain() {
+function renderTrain(result) {
   renderLightingAdaptation();
-  const counts = {}, totalCounts = {};
-  for (const s of activeSamples()) counts[s.label] = (counts[s.label] || 0) + 1;
-  for (const s of profile.samples) totalCounts[s.label] = (totalCounts[s.label] || 0) + 1;
-  $('gestureRows').innerHTML = profile.gestures.map(g => `
-    <tr><td>${g === REST_LABEL ? '自然（防误触）' : g}</td><td>${totalCounts[g] || 0} <span class="muted">（当前 ${counts[g] || 0}）</span></td><td>
-      <button data-rec="${g}">${g === REST_LABEL ? '录 20 秒' : `录 ${profile.settings.repeats} 次`}</button>
-      <button data-undo="${g}" title="撤销当前环境最近一个样本">撤销</button>
-      <button data-clear="${g}" title="只清空当前环境，不影响其他历史环境">清空当前</button>
-      ${g === REST_LABEL ? '' : `<button data-rename="${g}" title="修改动作名称，保留已有样本及绑定">重命名</button><button data-del="${g}" class="danger">删除</button>`}
-      <button data-del-latest="${g}" class="danger" title="仅删除当前环境中该动作最新的5个样本；不足5个时删除剩余样本，保留动作、绑定和其他历史环境" ${!counts[g] ? 'disabled' : ''}>删除最新录制的5次样本</button>
-    </td></tr>`).join('');
+  const counts = Object.create(null), totalCounts = Object.create(null);
+  let currentCount = 0;
+  for (const sample of profile.samples) {
+    const label = sample.label;
+    totalCounts[label] = (totalCounts[label] || 0) + 1;
+    if (sample.baselineId === profile.activeBaselineId) {
+      counts[label] = (counts[label] || 0) + 1;
+      currentCount++;
+    }
+  }
+  $('gestureRows').replaceChildren(...profile.gestures.map(label => {
+    const row = document.createElement('tr');
+    const name = label === REST_LABEL ? '自然（防误触）' : label;
+    row.insertCell().textContent = name;
+    row.insertCell().textContent = counts[label] || 0;
+    row.insertCell().textContent = totalCounts[label] || 0;
+    const manage = document.createElement('button');
+    manage.type = 'button';
+    manage.dataset.manage = label;
+    manage.setAttribute('aria-haspopup', 'dialog');
+    manage.setAttribute('aria-label', `管理 · ${name}`);
+    manage.textContent = '•••';
+    row.insertCell().append(manage);
+    return row;
+  }));
   const b = activeBaseline(profile);
   $('baselineInfo').textContent = b ? `已校准（${b.numFrames} 帧）` : '尚未校准';
   const history = baselineSampleSummary(profile);
-  const currentCount = activeSamples().length;
-  $('sampleArchiveInfo').textContent = `档案共保存 ${profile.samples.length} 个样本；当前识别环境 ${currentCount} 个，其他历史环境 ${profile.samples.length - currentCount} 个。切换校准环境不会删除样本。`;
+  $('wbAllSamples').textContent = profile.samples.length;
+  $('wbCurrentSamples').textContent = currentCount;
+  $('wbOtherSamples').textContent = profile.samples.length - currentCount;
   const baselineSelect = $('baselineSelect');
-  baselineSelect.replaceChildren();
-  for (const [index, item] of history.entries()) {
-    const option = document.createElement('option');
-    option.value = item.id;
-    option.textContent = `${index + 1}. ${item.createdAt ? new Date(item.createdAt).toLocaleString() : '历史校准'} · ${item.sampleCount} 个样本${item.id === profile.pendingBaselineId ? '（待启用）' : ''}`;
-    baselineSelect.appendChild(option);
-  }
+  baselineSelect.replaceChildren(...history.map((item, index) => {
+    const date = item.createdAt ? new Date(item.createdAt).toLocaleString() : '历史校准';
+    const pending = item.id === profile.pendingBaselineId ? '（待启用）' : '';
+    return new Option(`${index + 1}. ${date} · ${item.sampleCount} 个样本${pending}`, item.id);
+  }));
   baselineSelect.value = profile.activeBaselineId || '';
-  baselineSelect.disabled = !history.length || mode !== 'idle';
-  $('restoreRecordedBaseline').classList.toggle('hidden', currentCount > 0 || !history.some(item => item.sampleCount > 0));
+  baselineSelect.disabled = !history.length || mode !== 'idle' || !!recorder;
+  $('restoreRecordedBaseline').hidden = currentCount > 0 || !history.some(item => item.sampleCount > 0);
   const recovery = profile.baselineRecoveryNotice;
-  $('baselineRecoveryInfo').classList.toggle('hidden', !recovery || recovery.baselineId !== profile.activeBaselineId);
-  $('baselineRecoveryInfo').textContent = recovery ? `已从历史校准环境恢复 ${recovery.sampleCount} 个样本的显示与识别。原始样本及其录制记录保持不变。` : '';
+  if (recovery && recovery.baselineId === profile.activeBaselineId) {
+    $('baselineInfo').textContent += ` · 已恢复 ${recovery.sampleCount} 个样本`;
+  }
   const pending = history.find(item => item.id === profile.pendingBaselineId);
   if (pending) {
     const envNumber = id => String(history.findIndex(item => item.id === id) + 1).padStart(2,'0');
@@ -1365,26 +1393,24 @@ function renderTrain() {
     $('wbOldCount').textContent = currentCount;
     $('wbNewEnv').textContent = envNumber(pending.id); $('wbNewCount').textContent = pending.sampleCount;
   } else if ($('wbEnvironmentDialog').open) $('wbEnvironmentDialog').close();
-  $('pendingBaselinePanel').classList.toggle('hidden', !pending);
-  $('pendingBaselineInfo').textContent = pending
-    ? `新校准已保存，尚未替换当前环境。当前档案共 ${profile.samples.length} 个样本；启用新环境后仅使用该环境的样本（现有 ${pending.sampleCount} 个）。历史样本仍保留，可随时切回。`
-    : '';
-  const eyeCalibration = profile.eyeCalibration;
-  if (!eyeCalibration) {
-    $('personalCalibrationInfo').textContent = '尚未校准 · 依次看中央、左、右、上、下；四个方向各重复两次短暂保持。';
-  } else if (eyeCalibration.baselineId !== profile.activeBaselineId) {
-    $('personalCalibrationInfo').textContent = '静息基线已变化，建议重新进行五方向校准。';
-  } else {
+  const eye = profile.eyeCalibration;
+  const matched = !!b && eye?.baselineId === b.id;
+  $('personalCalibrationInfo').hidden = !eye;
+  $('wbHorizontal').parentElement.hidden = $('wbVertical').parentElement.hidden = !matched;
+  if (eye && !matched) $('wbEyeApplied').textContent = '环境已变化，建议重新校准';
+  $('calibrateGaze').textContent = matched ? '重新五方向校准' : '开始五方向校准';
+  if (matched) {
     const axisLabel = status => status === 'good' ? '良好' : status === 'partial' ? '一般' : '偏弱';
-    const applied = eyeCalibration.applied ? '个性化轴向灵敏度已启用' : '仅保存范围参考，未改变已有样本的识别尺度';
-    $('personalCalibrationInfo').textContent = `横向${axisLabel(eyeCalibration.axes.horizontal.status)}、纵向${axisLabel(eyeCalibration.axes.vertical.status)} · ${applied}`;
+    $('wbHorizontal').textContent = axisLabel(eye.axes.horizontal.status);
+    $('wbVertical').textContent = axisLabel(eye.axes.vertical.status);
+    $('wbEyeApplied').textContent = eye.applied ? '个性化灵敏度已启用' : '仅作参考，沿用原识别尺度';
   }
-  $('gazeCalibrationInfo').textContent = validGazeCalibration()
-    ? `视线滑块已校准（${new Date(profile.gazeSlider.calibration.createdAt).toLocaleDateString()}）`
-    : profile.gazeSlider.calibration ? '视线滑块环境基线已变化，请重新校准' : '视线滑块尚未校准';
-  $('tryGazeSlider').disabled = !validGazeCalibration();
+  const slider = !!validGazeCalibration();
+  $('gazeCalibrationInfo').textContent = slider
+    ? `已校准 · ${new Date(profile.gazeSlider.calibration.createdAt).toLocaleDateString()}`
+    : profile.gazeSlider.calibration ? '环境已变化，请重新校准' : '视线滑块尚未校准';
   workbench.updateTraining({profile, history, counts, total: currentCount, baseline: b,
-    slider: validGazeCalibration(), adapted: !!lightingAdaptation});
+    slider, adapted: !!lightingAdaptation, result});
   renderUsers(); // sample counts shown in the user picker
 }
 
@@ -1637,14 +1663,19 @@ navigator.mediaDevices?.addEventListener('devicechange', scheduleCameraListRefre
 window.addEventListener('focus', scheduleCameraListRefresh);
 $('videoFile').onchange = e => e.target.files[0] && openVideoFile(e.target.files[0]);
 $('calibrate').onclick = calibrate;
-$('adaptLighting').onclick = startLightingAdaptation;
-$('restoreLighting').onclick = () => {
+$('wbLight').onclick = () => {
   if (mode !== 'idle' || recorder || guidedTest) return;
-  clearLightingAdaptation(); renderTrain();
+  if (!lightingAdaptation) return startLightingAdaptation();
+  clearLightingAdaptation();
   setStatus('已恢复训练校准；原样本与训练环境保持不变');
 };
 $('baselineSelect').onchange = e => {
   if (mode !== 'idle' || recorder || guidedTest) { e.target.value = profile.activeBaselineId || ''; return; }
+  if (e.target.value === profile.pendingBaselineId) {
+    e.target.value = profile.activeBaselineId || '';
+    $('wbEnvironmentDialog').showModal();
+    return;
+  }
   activateBaseline(profile, e.target.value);
   persist(); applyProfile();
   setStatus(`已切换校准环境；当前 ${activeSamples().length} 个样本，档案共保存 ${profile.samples.length} 个样本`);
@@ -1696,59 +1727,85 @@ document.querySelector('.tabs').onclick = e => {
 };
 $('quickLaunch').onclick = () => document.querySelector('[data-tab="quick"]').click();
 
-$('gestureRows').onclick = async e => {
-  const d = e.target.dataset;
-  if (d.delLatest) {
-    if (mode !== 'idle' || recorder || guidedTest || recordingSpaceCheckPending) {
-      setStatus('请先结束录制、校准或测试，再删除最近样本', 'warn');
-      return;
-    }
-    const count = Math.min(5, activeSamples().filter(s => s.label === d.delLatest).length);
-    if (!count) { setStatus('当前环境中该动作没有可删除的样本'); return; }
-    if (!confirmInline(e.target, `再点确认：删除 ${count} 个`)) return;
-    const removed = deleteLatestGestureSamples(profile, d.delLatest);
-    if (removed) {
-      rebuildClassifier(); persist(); renderAll();
-      setStatus(`已删除「${d.delLatest}」在当前环境中最新的 ${removed} 个样本；更早样本、其他动作和历史环境保留`);
-    }
-    return;
-  }
-  if (d.rename) {
-    if (mode !== 'idle' || guidedTest) {
-      await askWorkbench({ title: '重命名动作', message: '请先结束录制、校准或测试（包括待确认的测试改进），再重命名动作。', action: '关闭', notice: true });
-      return;
-    }
-    const owner = profile.id;
-    const name = await askWorkbench({ title: '重命名动作', message: '已有样本和动作绑定将沿用新名称。', action: '保存', initialValue: d.rename });
-    if (name === null || owner !== profile.id || mode !== 'idle' || guidedTest) return;
+function canManageSamples() {
+  if (mode === 'idle' && !recorder && !guidedTest && !recordingSpaceCheckPending) return true;
+  setStatus('请先结束录制、校准或测试，再管理样本', 'warn');
+  return false;
+}
+
+$('wbUndo').onclick = () => {
+  if (!canManageSamples()) return;
+  const label = $('wbGesture').value;
+  const index = profile.samples.findLastIndex(s => s.label === label && s.baselineId === profile.activeBaselineId);
+  if (index < 0) return;
+  profile.samples.splice(index, 1);
+  rebuildClassifier();
+  renderAll();
+  if (persist()) setStatus(`「${label}」已撤销最近一个样本`);
+};
+
+const gestureMenu = $('wbGestureMenu');
+$('gestureRows').onclick = event => {
+  const label = event.target.closest('button[data-manage]')?.dataset.manage;
+  if (!label || !canManageSamples() || !profile.gestures.includes(label)) return;
+  const count = activeSamples().filter(s => s.label === label).length;
+  const fixed = label === REST_LABEL;
+  gestureMenu.dataset.label = label;
+  $('wbManageTitle').textContent = fixed ? '自然（防误触）' : label;
+  gestureMenu.querySelector('[data-rename]').hidden = fixed;
+  gestureMenu.querySelector('[data-del]').hidden = fixed;
+  gestureMenu.querySelector('[data-clear]').disabled = !count;
+  const recent = gestureMenu.querySelector('[data-del-latest]');
+  recent.disabled = !count;
+  recent.textContent = count ? `删除最近 ${Math.min(5, count)} 个样本` : '删除最近样本';
+  gestureMenu.showModal();
+};
+
+gestureMenu.querySelector('.wb-manage-actions').onclick = async event => {
+  const button = event.target.closest('button');
+  if (!button || button.disabled) return;
+  const { label } = gestureMenu.dataset;
+  gestureMenu.close();
+  const owner = profile, environment = owner.activeBaselineId;
+  const stillCurrent = () => owner === profile && environment === profile.activeBaselineId
+    && profile.gestures.includes(label) && canManageSamples();
+  if (!stillCurrent()) return;
+  const action = button.dataset;
+  if ('rename' in action) {
+    if (label === REST_LABEL) return;
+    const name = await askWorkbench({ title: '重命名动作', message: '已有样本和动作绑定将沿用新名称。', action: '保存', initialValue: label });
+    if (name === null || !stillCurrent()) return;
     try {
-      if (!renameGesture(profile, d.rename, name)) return;
+      if (!renameGesture(profile, label, name)) return;
       segmenter.reset();
-      rebuildClassifier(); renderAll(); persist();
-    } catch (error) { await askWorkbench({ title: '重命名动作', message: error.message, action: '关闭', notice: true }); }
-    return;
+    } catch (error) {
+      await askWorkbench({ title: '重命名动作', message: error.message, action: '关闭', notice: true });
+      return;
+    }
+  } else {
+    const allEnvironments = 'del' in action;
+    if (allEnvironments && label === REST_LABEL) return;
+    const recent = 'delLatest' in action;
+    const count = activeSamples().filter(s => s.label === label).length;
+    if (!allEnvironments && !count) return;
+    const title = allEnvironments ? '删除动作及全部样本' : recent ? '删除最近样本' : '清空当前环境样本';
+    const message = allEnvironments
+      ? `「${label}」将从所有训练环境删除，包括全部样本和动作绑定。`
+      : recent ? `「${label}」将删除当前环境中最近的 ${Math.min(5, count)} 个样本，历史环境不受影响。`
+        : `「${label}」将清空当前环境的 ${count} 个样本，历史环境不受影响。`;
+    const confirmed = await askWorkbench({ title, message, action: '确认删除', destructive: true });
+    if (!confirmed || !stillCurrent()) return;
+    if (allEnvironments) {
+      profile.gestures = profile.gestures.filter(g => g !== label);
+      profile.samples = profile.samples.filter(s => s.label !== label);
+      for (const mapping of Object.values(profile.mappings)) delete mapping[label];
+    } else if (recent) {
+      deleteLatestGestureSamples(profile, label);
+    } else {
+      profile.samples = profile.samples.filter(s => s.label !== label || s.baselineId !== environment);
+    }
   }
-  if (d.rec) { startRecording(d.rec); return; }
-  // Re-render only after something was actually removed: re-rendering on the first (arming) click of a
-  // two-click button would replace the button and silently discard its "再点确认" state.
-  let changed = false;
-  if (d.undo) {
-    const i = profile.samples.findLastIndex(s => s.label === d.undo && s.baselineId === profile.activeBaselineId);
-    if (i >= 0) { profile.samples.splice(i, 1); changed = true; }
-  }
-  if (d.clear) {
-    if (!confirmInline(e.target)) return;
-    profile.samples = profile.samples.filter(s => s.label !== d.clear || s.baselineId !== profile.activeBaselineId);
-    changed = true;
-  }
-  if (d.del) {
-    if (!confirmInline(e.target)) return;
-    profile.gestures = profile.gestures.filter(g => g !== d.del);
-    profile.samples = profile.samples.filter(s => s.label !== d.del);
-    for (const m of Object.values(profile.mappings)) delete m[d.del];
-    changed = true;
-  }
-  if (changed) { rebuildClassifier(); persist(); renderAll(); }
+  rebuildClassifier(); renderAll(); persist();
 };
 
 // Two-click confirmation without a blocking browser dialog.
@@ -1767,6 +1824,7 @@ function confirmInline(btn, confirmationText = '再点确认') {
 }
 
 $('addGesture').onclick = () => {
+  if (!canManageSamples()) return;
   const name = $('newGesture').value.trim();
   if (!name || profile.gestures.includes(name) || name === UNKNOWN_LABEL) return;
   profile.gestures.push(name); $('newGesture').value = '';
@@ -1982,6 +2040,7 @@ function renderUsers() {
   sel.value = profile.id;
 }
 function stopForSwitch() {
+  if (gestureMenu.open) gestureMenu.close();
   if ($('wbEnvironmentDialog').open) $('wbEnvironmentDialog').close();
   if ($('wbDeleteRound').open) $('wbDeleteRound').close();
   cancelLightingAdaptation({ silent: true });

@@ -3,18 +3,25 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { captureLayoutForMode } from '../src/capture-workspace.js';
 
-test('slider calibration and trial controls follow gesture recording, separate from personal calibration', async () => {
+test('the four training actions precede the gesture management drawer', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
-  const personal = html.indexOf('id="calibrateGaze"');
-  const samples = html.indexOf('id="gestureRows"');
-  const add = html.indexOf('id="addGesture"');
-  const slider = html.indexOf('id="sliderCalibrationCard"');
-  assert.ok(personal < samples && samples < add && add < slider);
+  const position = id => {
+    const marker = `id="${id}"`;
+    assert.equal(html.split(marker).length - 1, 1, `expected one #${id}`);
+    return html.indexOf(marker);
+  };
+  const personal = position('calibrateGaze');
+  const samples = position('wbGesture');
+  const slider = position('sliderCalibrationCard');
+  const drawer = position('wbTrainingDetails');
+  assert.ok(position('calibrate') < personal && personal < samples && samples < slider);
   for (const id of ['calibrateSlider', 'tryGazeSlider', 'gazeCalibrationInfo']) {
-    assert.equal(html.split(`id="${id}"`).length - 1, 1);
-    assert.ok(html.indexOf(`id="${id}"`) > slider);
+    const control = position(id);
+    assert.ok(slider < control && control < drawer, `#${id} belongs to the slider task`);
   }
+  const rows = position('gestureRows');
+  assert.ok(drawer < rows && rows < position('addGesture'));
   assert.match(app, /\$\('calibrateSlider'\)\.onclick = \(\) => startGazeCalibration\('slider'\)/);
   assert.match(app, /\$\('calibrateGaze'\)\.onclick = \(\) => startGazeCalibration\('personal'\)/);
 });
@@ -35,7 +42,7 @@ test('capture workspace has a single fixed HUD and centred stage rules', async (
   assert.match(html, /id="captureTitle"/);
   assert.match(html, /id="captureProgressText"/);
   assert.match(html, /id="calibrateGaze"/);
-  assert.match(html, /请保持头部自然稳定，视线朝目标方向移动到可舒适保持的最远位置。/);
+  assert.match(app, /请保持头部自然稳定，视线朝目标方向移动到可舒适保持的最远位置。/);
   assert.match(html, /id="personalCalibrationInfo"/);
   assert.match(html, /id="gazeSliderOverlay"/);
   assert.match(html, /id="gazeConfirmGesture"/);

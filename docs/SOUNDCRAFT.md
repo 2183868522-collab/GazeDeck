@@ -1,4 +1,4 @@
-# SoundCraft integration for GazeDeck 0.4.4
+# SoundCraft integration for GazeDeck 0.4.5
 
 Webcam recognition and browser demo playback work independently of SoundCraft. For native audio, use the **SoundCraft 0.21.0 control build** included with GazeDeck. It adds independent deck playback, seeking, waveform readback, speed, EQ, effects and preset controls. It also processes control requests while the SoundCraft window is minimized.
 

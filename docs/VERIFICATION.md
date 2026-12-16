@@ -1,4 +1,11 @@
-# GazeDeck 0.4.4 release checks
+# GazeDeck 0.4.5 release checks
+
+- Built both Windows x64 packages offline and installed the desktop update. The installed training interface files matched the release source.
+- The three layout checks passed. Checked the training panel in Chinese and English at four window sizes from 820 × 610 to 1536 × 810, using simulated training states.
+- The isolated browser flow passed 20 checks. It covered migration of a test profile, switching to a new calibration environment, recording Natural and four gestures, reviewing the counts, moving to a missing gesture, undoing one sample, changing users, reloading and confirming sample removal.
+- The browser flow used synthetic feature streams. It exercised the interface and storage operations without a live camera. No new recognition accuracy or audio performance measurements were taken.
+
+## GazeDeck 0.4.4 release checks
 
 - Built the Windows x64 desktop installer and the full browser ZIP using pinned local dependencies. Both use the same web payload and compatible SoundCraft control build.
 - Checked first-run model loading, previous factory version migration, preservation of an active custom model and filtering of withdrawn data. The current seed has 15 nonempty sources, 846 valid samples and 168 templates for seven classes.

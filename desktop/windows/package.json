@@ -1,7 +1,7 @@
 {
   "name": "gazedeck-desktop",
   "productName": "GazeDeck",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "private": true,
   "main": "main.cjs",
   "soundcraftVersion": "0.21.0"

@@ -58,7 +58,7 @@ html:has(> body.bench-view) { scrollbar-gutter: stable both-edges; background: #
 .wb-personal { isolation: isolate; }
 .wb-heading .wb-context { margin-left: auto; }
 .wb-context { display: flex; gap: .8em; align-items: center; color: #405768; font-size: clamp(12px, 1vw, 16px); }
-.wb-context > span + span { border-left: 1px solid #A9B9C6; padding-left: .8em; }
+.wb-context > * + span { border-left: 1px solid #A9B9C6; padding-left: .8em; }
 .wb-context b { color: #202b33; }
 .wb-heading button { gap: .5em; }
 .wb-heading button:disabled { --wb-key-top:#E7EBED; --wb-key-bottom:#DBE1E4; color:#405768; border-color:#B5C0C6; }
@@ -98,7 +98,61 @@ html:has(> body.bench-view) { scrollbar-gutter: stable both-edges; background: #
 .wb-recording .wb-steps button[aria-pressed="true"] { opacity: 1; }
 .wb-task button, #wbCancelSlot button { width: 100%; margin-top: .65em; padding: .55em .4em; font-size: inherit; line-height: 1.25; }
 .wb-gesture-pick { display: grid; gap: .25em; color: var(--wb-muted); }
-.wb-gesture-pick select { color: #f1f3f2; width: 100%; }
+.wb-gesture-pick select { color: #f1f3f2; width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* Keep the compact environment number in the heading. Its native list
+   includes the date and sample count for every historical calibration. */
+.wb-env-pick {
+  display: inline-flex; align-items: center; position: relative; gap: .42em;
+  padding: .32em .65em; border: 1px solid #a9b9c6; border-radius: 5px;
+  background: linear-gradient(#f2f6f8,#dce6ec); white-space: nowrap;
+}
+.wb-env-pick::after { content: "▾"; }
+.wb-env-pick:focus-within { outline: 2px solid #406786; outline-offset: 2px; }
+.wb-env-pick:has(select:disabled) { background: transparent; border-color: transparent; }
+.wb-env-pick:has(select:disabled)::after { visibility: hidden; }
+#baselineSelect { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#baselineSelect option { color: #f1f3f2; background: #23282e; }
+#tab-train .wb-heading button { font-size: clamp(12px,1vw,16px); white-space: nowrap; }
+.wb-personal .wb-right { bottom: 11%; }
+.wb-personal .wb-right h3 { margin-bottom: .7em; }
+.wb-personal .wb-task h4 { margin: 0 0 .56em; font-size: 1.59em; }
+.wb-personal .wb-task { line-height: 1.36; }
+.wb-personal .wb-task p { margin: .62em 0; }
+.wb-personal .wb-task .wb-tip { font-size: .92em; margin-top: .95em; }
+#wbLightingNotice { font-size: .94em; line-height: 1.32; color: var(--wb-amber); }
+.wb-outcome, #wbSampleResult {
+  font-variant-numeric: tabular-nums; color: var(--wb-data);
+  padding-block: .6em .1em; margin-block: .6em .1em; border-top: 1px solid var(--wb-line);
+}
+.wb-stat { display: flex; align-items: baseline; justify-content: space-between; gap: .45em; color: var(--wb-muted); }
+.wb-stat b { color: var(--wb-data); }
+#wbEyeApplied, #wbResultTitle { display: block; margin-block: .25em; }
+#wbUndo { background: none; box-shadow: none; color: var(--wb-data); border-color: transparent; margin-top: .2em; }
+#wbUndo:hover { text-decoration: underline; }
+#wbGestureMenu { width: min(460px,94vw); padding: clamp(28px,3.3vw,48px); }
+#wbManageTitle { min-width: 0; overflow-wrap: anywhere; flex: 1; font-size: 1.35em; }
+#wbGestureMenu .wb-dialog-head button { padding: .22em .6em; }
+.wb-manage-actions { display: grid; gap: .6em; }
+#sampleArchiveInfo {
+  display: flex; flex-wrap: wrap; gap: .5em 1.8em; align-items: center; padding: .8em 1em;
+  border-radius: 5px; background: #344b5c; color: #f1f5f7; font-size: .95em;
+}
+#sampleArchiveInfo b { color: #c0dff1; margin-left: .45em; font-variant-numeric: tabular-nums; }
+#wbTrainingDetails table { margin-block: .65em; font-size: .96em; color: #263a48; table-layout: fixed; }
+#wbTrainingDetails :is(th,td) { padding: .4em .75em; border-color: #b7c6d1; overflow-wrap: anywhere; }
+#wbTrainingDetails :is(th,td):first-child { width: 36%; }
+#wbTrainingDetails :is(th,td):last-child { text-align: right; width: 16%; }
+#wbTrainingDetails tbody tr:is(:hover,:focus-within) { background: #f6f9fc88; }
+#wbTrainingDetails button[data-manage] { letter-spacing: .12em; padding: .3em .75em; border-radius: 5px; margin: 0; }
+.wb-add-gesture { margin: .8em 0 .25em; align-items: stretch; }
+#newGesture { width: min(25em,100%); background: #f5f8fa; color: #213444; border-color: #a7b8c5; }
+#newGesture::placeholder { color: #536a79; }
+@media (max-width: 960px) {
+  #tab-train .wb-heading .wb-mode { display: none; }
+  #tab-train .wb-heading { padding-inline: 0; }
+  #tab-train .wb-context { gap: .45em; }
+  #wbTrainingDetails :is(th,td) { padding: .32em; }
+}
 .wb-monitor { position: absolute; width: 45.63%; top: 41.234%; left: 50%; transform: translate(-50%,-50%); z-index: 1; }
 .wb-monitor-top {
   position: absolute; bottom: calc(100% + .6cqw); inset-inline: 0; display: flex; align-items: center; gap: .6em;
@@ -359,4 +413,25 @@ html:has(> body.bench-view) { scrollbar-gutter: stable both-edges; background: #
   .bench-view>header .wb-brand::before {grid-row:1/3}
   .bench-view>header .wb-brand small {grid-column:2;font-size:11px}
   .bench-view>header #newUser {white-space:nowrap}
+}
+
+/* The right column must fit the result actions as well as the recording prompt. */
+@media (min-width: 760px) {
+  @container (max-width: 1110px) {
+    .wb-personal .wb-right { top: 12.5%; bottom: 9%; }
+    .wb-personal .wb-right h3 { margin-bottom: .5em; padding-bottom: .4em; }
+    .wb-personal .wb-task { font-size: clamp(12px,1.25cqw,14px); line-height: 1.22; }
+    .wb-personal .wb-task h4 { font-size: 1.32em; margin-bottom: .38em; }
+    .wb-personal .wb-task button { padding: .38em .24em; margin-top: .38em; }
+    .wb-personal .wb-task p, #wbLightingNotice { margin-block: .4em; }
+    .wb-outcome, #wbSampleResult { margin-top: .38em; padding-top: .38em; }
+    .wb-gesture-pick select { padding: .32em; }
+  }
+  @container (max-width: 850px) {
+    .wb-personal .wb-task h4 { font-size: 1.2em; }
+    .wb-gesture-pick > span { position: absolute; clip-path: inset(50%); }
+    .wb-personal .wb-right:has(#wbLightingNotice:not([hidden])) h3 { display: none; }
+    #wbSampleResult .wb-stat { font-size: .95em; }
+    .wb-personal .wb-wing .wb-tip { font-size: .87em; }
+  }
 }

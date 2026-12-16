@@ -1,3 +1,4 @@
+import { REST_LABEL } from './classifier.js';
 import { digits } from './gazemix-lcd-readout.js';
 
 const byId = id => document.getElementById(id);
@@ -45,15 +46,19 @@ export class TrainingWorkbench {
     this.train = byId('tab-train');
     this.train.querySelectorAll('[data-wb-step]').forEach(b => b.onclick = () => this.select(b.dataset.wbStep));
     document.querySelectorAll('[data-wb-start]').forEach(b => b.onclick = () => byId('startCamera').click());
-    this.train.querySelectorAll('[data-wb-action]').forEach(b => {
-      b.onclick = () => {
-        const action = b.dataset.wbAction;
-        if (action === 'record') record(byId('wbGesture').value);
-        else if (action === 'panel') document.querySelector('[data-tab="gazedeck"]').click();
-        else byId(action).click();
-      };
-    });
-    byId('wbLight').onclick = e => byId(e.currentTarget.dataset.target).click();
+    this.recordButton = this.train.querySelector('[data-wb-action="record"]');
+    this.recordButton.onclick = () => record(byId('wbGesture').value);
+    this.train.querySelector('[data-wb-action="panel"]').onclick = () => document.querySelector('[data-tab="gazedeck"]').click();
+    byId('wbGesture').onchange = () => this.showRecordingPlan();
+    byId('wbNext').onclick = () => {
+      const picker = byId('wbGesture');
+      // Prefer missing classes, without starting a capture until the user is ready.
+      const labels = Array.from(picker.options, option => option.value);
+      const next = labels.slice(picker.selectedIndex + 1).concat(labels.slice(0, picker.selectedIndex));
+      picker.value = next.find(label => !this.counts[label]) || next[0];
+      this.showRecordingPlan();
+      this.recordButton.focus({ preventScroll: true });
+    };
     for (const event of ['playing','loadeddata','emptied','pause','ended']) {
       this.video.addEventListener(event, () => this.cameraState());
     }
@@ -111,40 +116,75 @@ export class TrainingWorkbench {
     this.train.querySelectorAll('[data-wb-task]').forEach(p => p.hidden = p.dataset.wbTask !== step);
   }
 
-  updateTraining({ profile, history, counts, total, baseline, slider, adapted }) {
+  updateTraining({ profile, history, counts, total, baseline, slider, adapted, result }) {
     const environment = history.findIndex(b => b.id === profile.activeBaselineId);
     byId('wbEnvironment').textContent = environment < 0 ? '—' : String(environment + 1);
     byId('wbSampleCount').textContent = total;
     byId('wbStep-rest').textContent = baseline ? '已完成' : '待校准';
     byId('wbStep-directions').textContent = baseline && profile.eyeCalibration?.baselineId === profile.activeBaselineId ? '已完成' : '可选';
-    byId('wbStep-samples').textContent = total ? String(total) : '待录制';
+    const covered = profile.gestures.filter(label => counts[label]).length;
+    byId('wbStep-samples').textContent = `${covered}/${profile.gestures.length} 类`;
     byId('wbStep-slider').textContent = slider ? '已完成' : '待校准';
     byId('wbOn').textContent = profile.settings.segmenter.onThreshold;
     byId('wbOff').textContent = profile.settings.segmenter.offThreshold;
     byId('onMark').style.left = profile.settings.segmenter.onThreshold / 8 * 100 + '%';
     byId('offMark').style.left = profile.settings.segmenter.offThreshold / 8 * 100 + '%';
-    const picker = byId('wbGesture'), was = picker.value;
-    picker.replaceChildren(...profile.gestures.map(label => {
-      const opt = document.createElement('option'); opt.value = label; opt.textContent = label;
-      return opt;
-    }));
-    picker.value = profile.gestures.includes(was) ? was : (profile.gestures.find(label => !counts[label]) || profile.gestures[0]);
     const selection = profile.id + '/' + (profile.activeBaselineId || '');
+    const picker = byId('wbGesture');
+    const previous = this.selection === selection ? picker.value : null;
+    picker.replaceChildren(...profile.gestures.map(label =>
+      new Option(`${label} · ${counts[label] || 0}`, label)));
+    picker.value = profile.gestures.includes(previous) ? previous :
+      (profile.gestures.find(label => !counts[label]) || profile.gestures[0] || '');
     if (this.selection !== selection) {
       this.selection = selection;
       this.select(baseline ? 'samples' : 'rest');
     } else this.select(this.step);
-    const tryButton = this.train.querySelector('[data-wb-action="tryGazeSlider"]');
-    tryButton.disabled = !slider;
-    this.train.querySelector('[data-wb-action="record"]').disabled = !baseline || !profile.gestures.length || adapted;
-    const light = byId('wbLight');
-    light.dataset.target = adapted ? 'restoreLighting' : 'adaptLighting';
-    light.disabled = byId(light.dataset.target).disabled;
-    light.querySelector('span').textContent = adapted ? '恢复训练校准' : '适配当前光照';
+
+    this.hasBaseline = !!baseline;
+    this.counts = counts;
+    this.repeats = profile.settings.repeats;
+    this.recordButton.disabled = !baseline || !picker.value || adapted;
+    this.showRecordingPlan(result);
+    byId('wbLightingNotice').hidden = !adapted;
+    byId('wbLightTip').hidden = adapted || !total || !!profile.pendingBaselineId;
+    byId('calibrate').disabled = adapted;
+    byId('calibrate').textContent = baseline ? '重新静息校准' : '开始静息校准';
+    byId('calibrateGaze').disabled = !baseline || adapted;
+    byId('calibrateSlider').disabled = !baseline || adapted;
+    byId('calibrateSlider').textContent = slider ? '重新校准滑块' : '录制滑块左右标尺';
+    byId('tryGazeSlider').disabled = !slider;
     byId('wbPendingButton').hidden = !profile.pendingBaselineId;
     if (profile.pendingBaselineId && this.pendingEnvironment !== profile.pendingBaselineId) this.select('rest');
     this.pendingEnvironment = profile.pendingBaselineId;
     if (!baseline) this.activity(null);
+  }
+
+  showRecordingPlan(result) {
+    const picker = byId('wbGesture');
+    const label = picker.value;
+    const natural = label === REST_LABEL;
+    const count = this.counts[label] || 0;
+    const finished = result?.label === label;
+    byId('wbRecordPlan').hidden = finished;
+    byId('wbSampleResult').hidden = !finished;
+    byId('wbRecordGuide').textContent = !this.hasBaseline ? '请先完成静息校准' : natural
+      ? '自然眨眼和扫视，帮助减少误触。'
+      : '先看中央，倒数后做一次动作，再看回中央。';
+    byId('wbRecordTarget').hidden = !this.hasBaseline || natural;
+    if (finished) {
+      byId('wbResultTitle').textContent = !result.saved ? '未能保存，请检查存储空间'
+        : !result.added ? '未采集到动作，请重试'
+        : !natural && result.added < this.repeats ? '部分完成，可继续补录' : '本轮录制完成';
+      byId('wbAdded').textContent = '+' + result.added;
+      byId('wbCumulative').textContent = count;
+    }
+    const offerNext = finished && result.saved && result.added > 0 && picker.options.length > 1;
+    byId('wbNext').hidden = !offerNext;
+    this.recordButton.classList.toggle('primary', !offerNext);
+    this.recordButton.textContent = finished && result.added ? '继续录制'
+      : natural ? '录制 20 秒' : `录制 ${this.repeats} 次`;
+    byId('wbUndo').hidden = !count || (finished && !result.added);
   }
 
   activity(value) {
@@ -159,7 +199,7 @@ export class TrainingWorkbench {
     byId('wbLiveGesture').textContent = name;
     byId('wbGestureGuide').textContent = guide;
     byId('wbLiveTask').querySelector('use').setAttribute('href','assets/gazemix/workbench-icons.svg#i-'+icon);
-    byId('wbTrial').textContent = current + ' / ' + target;
+    byId('wbTrial').textContent = label === REST_LABEL ? '0 / 20 s' : current + ' / ' + target;
     byId('wbTrialBar').max = target; byId('wbTrialBar').value = current - 1;
     byId('wbTrialBar').style.setProperty('--wb-ticks', target);
     byId('wbCollected').textContent = collected;
